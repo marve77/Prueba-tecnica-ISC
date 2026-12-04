@@ -3,3 +3,34 @@
 ### Comprobar conexión a SQL Server
 GET {{baseUrl}}/health/database
 Accept: application/json
+
+### Tipos de proforma disponibles
+GET {{baseUrl}}/api/proformas/tipos
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+### Proformas del período
+GET {{baseUrl}}/api/proformas/
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+### Crear: use el correlativo actual devuelto por /tipos
+POST {{baseUrl}}/api/proformas/
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+{"tipo":"COT","numero":"2"}
+
+### Liberar documento creado por el mismo usuario (ajuste el número)
+POST {{baseUrl}}/api/proformas/COT/2/liberar
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12

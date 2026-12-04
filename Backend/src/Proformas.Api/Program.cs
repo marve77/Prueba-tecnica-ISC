@@ -6,9 +6,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.Configure<EscenarioOptions>(builder.Configuration.GetSection("Escenario"));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EscenarioOptions>>().Value.Parametros);
 builder.Services.AddSingleton<IPermisos, PermisosEscenario>();
 builder.Services.AddSingleton<ConexionSql>();
 builder.Services.AddScoped<VerificadorBaseDatos>();
+builder.Services.AddScoped<IDocumentosRepository, DocumentosRepository>();
+builder.Services.AddScoped<DocumentosService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ErrorHandler>();
 
@@ -26,7 +29,18 @@ app.MapGet("/health/database", async (VerificadorBaseDatos database, Cancellatio
     return Results.Ok(new { estado = "disponible" });
 }).WithTags("Diagnóstico");
 
-app.MapGroup("/api/proformas").WithTags("Proformas").AddEndpointFilter<FiltroSesion>();
+var proformas = app.MapGroup("/api/proformas").WithTags("Proformas").AddEndpointFilter<FiltroSesion>();
+proformas.MapGet("/tipos", (HttpContext http, DocumentosService service, CancellationToken ct) =>
+    service.ListarTiposAsync((Sesion)http.Items[typeof(Sesion)]!, ct));
+proformas.MapGet("/", (HttpContext http, DocumentosService service, CancellationToken ct) =>
+    service.ListarAsync((Sesion)http.Items[typeof(Sesion)]!, ct));
+proformas.MapPost("/", async (CrearProformaSolicitud solicitud, HttpContext http, DocumentosService service, CancellationToken ct) =>
+    Results.Json(await service.CrearAsync((Sesion)http.Items[typeof(Sesion)]!, solicitud, ct), statusCode: StatusCodes.Status201Created));
+proformas.MapPost("/{tipo}/{numero}/liberar", async (string tipo, string numero, HttpContext http, DocumentosService service, CancellationToken ct) =>
+{
+    await service.LiberarAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, ct);
+    return Results.NoContent();
+});
 app.Run();
 
 public partial class Program;

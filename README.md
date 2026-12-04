@@ -24,6 +24,12 @@ Swagger está disponible en `http://localhost:5000/swagger` durante desarrollo. 
 
 La configuración de permisos y parámetros de la prueba vive en `Backend/src/Proformas.Api/appsettings.json`. Los futuros endpoints de `/api/proformas` requerirán los encabezados `X-Empresa`, `X-Usuario`, `X-Anio` y `X-Mes`. Estos datos son contexto de prueba y no implementan autenticación.
 
+Para ejecutar las pruebas de las reglas de creación desde `Backend`:
+
+```powershell
+dotnet test tests/Proformas.Application.Tests/Proformas.Application.Tests.csproj
+```
+
 ## Frontend
 
 ```sh
