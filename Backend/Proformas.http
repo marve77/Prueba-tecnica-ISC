@@ -1,0 +1,5 @@
+@baseUrl = http://localhost:5000
+
+### Comprobar conexión a SQL Server
+GET {{baseUrl}}/health/database
+Accept: application/json

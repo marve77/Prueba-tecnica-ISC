@@ -1,0 +1,21 @@
+using Microsoft.AspNetCore.Diagnostics;
+using Proformas.Application;
+
+namespace Proformas.Api;
+
+public sealed class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
+    {
+        var (status, title, detail) = exception switch
+        {
+            ReglaNegocioException => (400, "Regla de negocio", exception.Message),
+            RecursoNoEncontradoException => (404, "Recurso no encontrado", exception.Message),
+            DocumentoSoloLecturaException => (409, "Documento de solo lectura", exception.Message),
+            _ => (500, "Error interno", "No fue posible completar la solicitud.")
+        };
+        if (status == 500) logger.LogError(exception, "Error no controlado al procesar la solicitud");
+        await Results.Problem(statusCode: status, title: title, detail: detail).ExecuteAsync(context);
+        return true;
+    }
+}

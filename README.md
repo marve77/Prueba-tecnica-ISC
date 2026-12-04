@@ -10,13 +10,19 @@ La configuración de SQL Server para desarrollo y la estrategia para cargar las 
 
 ## Backend
 
-```sh
+En PowerShell, con el contenedor de SQL Server iniciado, configure la conexión para la sesión actual (cambie la base o el puerto si corresponde):
+
+```powershell
 cd Backend
-dotnet restore src/Proformas.Api
+$claveSql = Read-Host 'Contraseña de SQL Server'
+$env:ConnectionStrings__Default = "Server=127.0.0.1,1433;Database=Proformas;User Id=sa;Password=$claveSql;TrustServerCertificate=True;Encrypt=True"
+$claveSql = $null
 dotnet run --project src/Proformas.Api
 ```
 
-Swagger está disponible en `/swagger` durante desarrollo. Configure la conexión a SQL Server mediante secretos o variables de entorno cuando se implemente el acceso a datos; no guarde credenciales en el repositorio.
+Swagger está disponible en `http://localhost:5000/swagger` durante desarrollo. `GET /health/database` comprueba la conexión con `SELECT 1`; sus ejemplos están en `Backend/Proformas.http`. La variable de entorno dura solo la sesión actual; no guarde credenciales en el repositorio. Si la contraseña contiene caracteres especiales de una cadena de conexión, configure la cadena con un proveedor de secretos o `SqlConnectionStringBuilder`.
+
+La configuración de permisos y parámetros de la prueba vive en `Backend/src/Proformas.Api/appsettings.json`. Los futuros endpoints de `/api/proformas` requerirán los encabezados `X-Empresa`, `X-Usuario`, `X-Anio` y `X-Mes`. Estos datos son contexto de prueba y no implementan autenticación.
 
 ## Frontend
 
