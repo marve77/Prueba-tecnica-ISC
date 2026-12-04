@@ -64,6 +64,8 @@ public sealed class CabeceraService(ICabeceraRepository repo)
         var num = Numero(numero);
         await using var tx = await repo.IniciarAsync(ct);
         var doc = await tx.BuscarAsync(sesion, tipo, num, ct) ?? throw new RecursoNoEncontradoException("La proforma no existe.");
+        // El formulario muestra la fecha del documento cuando no hay vencimiento.
+        doc.Vencimiento ??= doc.Fecha;
         var motivo = Motivo(doc, await tx.CierreAsync(sesion, ct), Identidad(sesion));
         if (motivo is null && await tx.TomarAsync(sesion, tipo, num, Identidad(sesion), ct) != 1)
             motivo = "El documento está en uso por otro usuario.";

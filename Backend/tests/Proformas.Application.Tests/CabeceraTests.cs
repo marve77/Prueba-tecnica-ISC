@@ -27,6 +27,24 @@ public class CabeceraTests
     }
 
     [Fact]
+    public async Task Abrir_usa_fecha_documento_si_no_hay_vencimiento()
+    {
+        var fecha = new DateTime(2026, 12, 4);
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", Fecha = fecha } };
+        var resultado = await new CabeceraService(new Repo(db)).AbrirAsync(Sesion, "COT", "1", default);
+        Assert.Equal(fecha, resultado.Cabecera.Vencimiento);
+    }
+
+    [Fact]
+    public async Task Abrir_conserva_vencimiento_existente()
+    {
+        var vencimiento = new DateTime(2027, 1, 3);
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", Fecha = new DateTime(2026, 12, 4), Vencimiento = vencimiento } };
+        var resultado = await new CabeceraService(new Repo(db)).AbrirAsync(Sesion, "COT", "1", default);
+        Assert.Equal(vencimiento, resultado.Cabecera.Vencimiento);
+    }
+
+    [Fact]
     public async Task Actualizar_sin_propiedad_devuelve_conflicto()
     {
         var db = new Transaccion { Doc = new Cabecera { Tipo = "COT", Numero = "         1", Estatus = "O", UsuarioEnUso = "OTRO" } };

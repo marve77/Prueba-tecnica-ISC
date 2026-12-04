@@ -42,6 +42,7 @@ class _EditorState extends State<_Editor> {
       name: TextEditingController()
   };
   String condicion = 'CON';
+  Map<String, dynamic>? clienteConsultado;
   bool inicializado = false;
   @override
   void dispose() {
@@ -148,6 +149,8 @@ class _EditorState extends State<_Editor> {
                                                 child: TextField(
                                                     controller:
                                                         campos['cliente'],
+                                                    onChanged: (_) => setState(
+                                                        () => clienteConsultado = null),
                                                     enabled:
                                                         editable && !state.busy,
                                                     decoration: const InputDecoration(
@@ -169,6 +172,7 @@ class _EditorState extends State<_Editor> {
                                                         if (cliente == null ||
                                                             !mounted) return;
                                                         setState(() {
+                                                          clienteConsultado = cliente;
                                                           campos['cliente']!
                                                               .text = cliente[
                                                                       'codigo']
@@ -198,6 +202,17 @@ class _EditorState extends State<_Editor> {
                                                       },
                                                 child: const Text(
                                                     'Consultar cliente')),
+                                            if (clienteConsultado != null)
+                                              SizedBox(
+                                                width: 280,
+                                                child: Text(
+                                                  'Cliente: ${clienteConsultado!['nombre'] ?? ''}\n'
+                                                  'Tipo de precio: ${clienteConsultado!['tipoPrecio'] ?? ''}\n'
+                                                  'Lista: ${clienteConsultado!['lista'] ?? ''}\n'
+                                                  'Impuesto 1: ${clienteConsultado!['impuesto1'] ?? 0}%\n'
+                                                  'Días de crédito: ${clienteConsultado!['diasCredito'] ?? 0}',
+                                                ),
+                                              ),
                                             for (final entrada in {
                                               'nitFactura':
                                                   'NIT de facturación',

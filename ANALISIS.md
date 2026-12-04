@@ -41,7 +41,7 @@ Para `EMP-PRUEBA`, tipo `COT`, período 12/2026 y correlativo inicial 1, el núm
 
 ### Alcance y siguientes pasos
 
-Se analizó la rama principal de creación; **el nivel 1 está incompleto**. Faltan listado, datos derivados de cliente, vendedor y bodega, fechas y actualización de cabecera. Después se documentarán cálculos, líneas, ciclo de vida y descuentos. Antes de implementar, contrastar el comportamiento con el DDL y agregar pruebas que reproduzcan los casos normales, de borde y de concurrencia.
+En esta etapa inicial solo se había analizado la rama principal de creación. El listado y la actualización de cabecera se implementaron posteriormente; su estado y las verificaciones pendientes se detallan al final de este documento.
 
 ## Nivel 1: apertura de una proforma existente
 
@@ -192,7 +192,7 @@ Con permiso 198, `VerificaTotal` consulta rangos de `DESCUENTOS` por empresa y t
 
 ## Plan para desarrollo y verificación
 
-1. **Nivel 1:** contratos y contexto de sesión; configuración inyectada; consultas y creación transaccional; apertura, lista y cabecera. Pruebas de número, cierre, tipo, estados, usuarios concurrentes y datos derivados.
+1. **Nivel 1:** contratos y contexto de sesión; configuración inyectada; consultas, creación y correlativo según la secuencia de VB6; apertura, lista y cabecera. Pruebas de número, cierre, tipo, estados, usuarios concurrentes y datos derivados.
 2. **Nivel 2:** implementar por separado cálculo puro de alta/modificación/totales y acceso Dapper; comparar todas las columnas relevantes tras cada operación. Casos: impuesto positivo/cero, umbral 99.99/100, descuentos topados, equivalencia 12, cantidad cero, precios negativos y empates de redondeo.
 3. **Nivel 3:** guardar/salir, evento, anular, eliminar y reabrir con transacciones y confirmaciones; verificar exactamente qué se borra y libera.
 4. **Nivel 4:** descuento y rangos, con prueba de rollback cuando una sola línea falla y concurrencia durante la actualización.
@@ -211,3 +211,35 @@ Las reglas y la coordinación de la creación se encuentran en `DocumentosServic
 La API expone apertura, consulta de cliente y actualización de cabecera. Flutter usa `X-Sesion` para distinguir pestañas de un mismo usuario y libera al salir de forma explícita. Para compatibilidad con clientes anteriores el encabezado es opcional; no representa autenticación. Una caída o recarga puede dejar marcas abandonadas. La lectura del campo y su actualización no garantizan exclusión frente a accesos simultáneos; la mejora queda documentada como propuesta.
 
 **Nivel 1 aún no se considera completamente validado:** la apertura muestra las líneas almacenadas pero no ejecuta el recálculo de `BTNllenaprod_Click`. Los cambios de cabecera con líneas pueden dejar importes sin recalcular; falta implementar el comportamiento original y verificarlo. También faltan pruebas comparativas con VB6, cierre inesperado de sesión y precisión del tratamiento de fechas y del cliente.
+
+## Inventario de pendientes y funciones fuera de alcance
+
+Referencia: `SPEC.md`, secciones 3.2 y 4, y `03_escenario/escenario.json`. Este inventario distingue lo que la prueba excluye de lo que sí pide y aún falta. No se ha ejecutado el VB6 para comprobar paridad.
+
+### Nivel 1: funcionalidades requeridas pendientes de completar o verificar
+
+Avance posterior: al abrir, si `DOC_FVENCE` es NULL, la API devuelve como vencimiento la fecha del documento sin cambiar el valor almacenado. Al consultar un cliente, Flutter muestra su tipo y lista de precio, Impuesto 1 y días de crédito. Estas modificaciones no completan el recálculo de líneas ni demuestran paridad integral.
+
+| Funcionalidad o rutina | Estado y motivo |
+|---|---|
+| Abrir una proforma y `BTNllenaprod_Click` | La API devuelve cabecera, líneas almacenadas y modo; no reproduce el recálculo de Impuesto 1 de la rutina llamada al abrir en VB6. Su implementación completa pertenece al nivel 2, pero afecta la paridad de apertura del nivel 1 cuando existen líneas. |
+| `TXTdatos_LostFocus` y cambios de condición | Se consultan datos derivados del cliente y se actualiza la cabecera, pero falta comprobar la secuencia de cambios y los efectos sobre líneas existentes, incluidos los recálculos relacionados con el cliente y contado/crédito. |
+| `FECHAdatos_LostFocus` y `Ndatos_Change` | `Ndatos_Change` es invocada pero no está en los extractos; no se pueden verificar todos sus efectos con el material entregado. La implementación actual calcula el vencimiento sumando días a la fecha: hay que contrastar esa interpretación y documentar cualquier diferencia. |
+| Apertura y control de uso | Se determina modo y se marca el documento, pero faltan pruebas de integración y paridad de estados, períodos, sesiones simultáneas y cierre inesperado. La liberación explícita no resuelve por sí sola una sesión abandonada. |
+| Crear, listar y actualizar cabecera | Las operaciones existen, pero su presencia no demuestra todas las validaciones, campos y efectos del SPEC y VB6. Faltan pruebas de integración y comparación de casos normales y de borde. |
+
+### Exclusiones y sustituciones indicadas por el SPEC
+
+| Función o grupo | Tratamiento y razón |
+|---|---|
+| `PermiteAcceso` y variables globales | Usar permisos y parámetros del escenario; no construir el sistema original de permisos. Solo los permisos listados están activos. |
+| `HabilitaUsuario`, `Vendedor_NO_HABILITADA`, `Usuario_PRODacceso*`, `BUSCA_VENDEDOR_CONFUSUARIO` | Aplicar los valores fijos indicados en el escenario; los mecanismos originales de permisos por usuario no forman parte de la prueba. |
+| `CLAVE`, `ClaveOPE`, `BUSCA_AUTORIZACION_Doc`, `RecuperarclaveVENDEDOR` | No implementar claves. Cuando una operación requiera autorización, devolver HTTP 400 indicando cuál falta; esta respuesta debe implementarse y probarse en las ramas que la alcancen. |
+| `IngresoCamposADICIONALES`, `TIENE_CAMPOSABLIGATORIOS`, `BTNcamposADICIONALES_Click` | Campos adicionales fuera de alcance; `TIENE_CAMPOSABLIGATORIOS` se sustituye por `false` según el escenario. |
+| Impresión Crystal/Jasper | Fuera de alcance, incluido el cambio a estatus `I` causado por imprimir. |
+| `BUSCAexistencia`, reservas, combos, recetas, roscas, cortes y actualización de inventario | Fuera de alcance o sin efecto según el escenario; no hay combos ni cálculos especiales en los datos de prueba y la proforma llama al alta sin movimiento de inventario. |
+| Recargo por tarjeta, utilidad, historial de precios, consulta de NIT a SAT y saldo vencido | Fuera de alcance; donde corresponda se emplea el resultado fijo del escenario. |
+| `DOCESTATUS`, grilla de estatus y bitácora | Fuera de alcance; `CrearBITACORA` no tiene efecto, con registro opcional en log. Esto no excluye respetar el estatus principal del documento requerido por otros flujos. |
+| `Desplegar_ADOErrors`, `Apariencia`, `CAMBIO_DE_TITULOS` | Son rutinas propias de interfaz; no requieren reproducción literal en la API. |
+
+Las operaciones de líneas y totales, guardar y ciclo de vida, evento y descuento de documento **sí están dentro del SPEC**: corresponden a los niveles 2, 3 y 4 y siguen pendientes, no se consideran exclusiones.
