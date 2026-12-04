@@ -43,6 +43,8 @@ class _EditorState extends State<_Editor> {
   };
   String condicion = 'CON';
   Map<String, dynamic>? clienteConsultado;
+  bool clienteSeleccionado = false;
+  bool seleccionEnCurso = false;
   bool inicializado = false;
   @override
   void dispose() {
@@ -61,7 +63,28 @@ class _EditorState extends State<_Editor> {
           : valor?.toString() ?? '';
     }
     condicion = cabecera['condicion'] == 'CRE' ? 'CRE' : 'CON';
+    clienteConsultado = datos['cliente'] as Map<String, dynamic>?;
     inicializado = true;
+  }
+
+  Future<void> seleccionarCliente() async {
+    if (seleccionEnCurso || campos['cliente']!.text.trim().isEmpty) return;
+    seleccionEnCurso = true;
+    try {
+      final cliente = await context.read<CabeceraCubit>().buscarCliente(campos['cliente']!.text);
+      if (cliente == null || !mounted) return;
+      setState(() {
+        clienteConsultado = cliente;
+        clienteSeleccionado = true;
+        campos['cliente']!.text = cliente['codigo']?.toString() ?? '';
+        campos['nitFactura']!.text = cliente['nitFactura']?.toString() ?? '';
+        campos['nombreFactura']!.text = cliente['nombreFactura']?.toString() ?? '';
+        campos['direccionEntrega']!.text = cliente['direccion']?.toString() ?? '';
+        campos['vendedor']!.text = cliente['vendedor']?.toString() ?? '';
+      });
+    } finally {
+      seleccionEnCurso = false;
+    }
   }
 
   @override
@@ -112,6 +135,11 @@ class _EditorState extends State<_Editor> {
                                 child: ListView(
                                     padding: const EdgeInsets.all(24),
                                     children: [
+                                      if (state.data?['advertencia'] != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 16),
+                                          child: Text(state.data!['advertencia'].toString()),
+                                        ),
                                       if (!editable)
                                         Padding(
                                             padding: const EdgeInsets.only(
@@ -146,7 +174,11 @@ class _EditorState extends State<_Editor> {
                                           children: [
                                             SizedBox(
                                                 width: 280,
-                                                child: TextField(
+                                                child: Focus(
+                                                  onFocusChange: (focus) {
+                                                    if (!focus && editable && !state.busy) seleccionarCliente();
+                                                  },
+                                                  child: TextField(
                                                     controller:
                                                         campos['cliente'],
                                                     onChanged: (_) => setState(
@@ -157,51 +189,14 @@ class _EditorState extends State<_Editor> {
                                                         labelText:
                                                             'Código de cliente',
                                                         border:
-                                                            OutlineInputBorder()))),
+                                                            OutlineInputBorder())))),
                                             OutlinedButton(
                                                 onPressed: !editable ||
                                                         state.busy
                                                     ? null
-                                                    : () async {
-                                                        final cliente = await context
-                                                            .read<
-                                                                CabeceraCubit>()
-                                                            .buscarCliente(
-                                                                campos['cliente']!
-                                                                    .text);
-                                                        if (cliente == null ||
-                                                            !mounted) return;
-                                                        setState(() {
-                                                          clienteConsultado = cliente;
-                                                          campos['cliente']!
-                                                              .text = cliente[
-                                                                      'codigo']
-                                                                  ?.toString() ??
-                                                              '';
-                                                          campos['nitFactura']!
-                                                              .text = cliente[
-                                                                      'nitFactura']
-                                                                  ?.toString() ??
-                                                              '';
-                                                          campos['nombreFactura']!
-                                                              .text = cliente[
-                                                                      'nombreFactura']
-                                                                  ?.toString() ??
-                                                              '';
-                                                          campos['direccionEntrega']!
-                                                              .text = cliente[
-                                                                      'direccion']
-                                                                  ?.toString() ??
-                                                              '';
-                                                          campos['vendedor']!
-                                                              .text = cliente[
-                                                                      'vendedor']
-                                                                  ?.toString() ??
-                                                              '';
-                                                        });
-                                                      },
+                                                    : seleccionarCliente,
                                                 child: const Text(
-                                                    'Consultar cliente')),
+                                                    'Seleccionar cliente')),
                                             if (clienteConsultado != null)
                                               SizedBox(
                                                 width: 280,
@@ -213,6 +208,13 @@ class _EditorState extends State<_Editor> {
                                                   'Días de crédito: ${clienteConsultado!['diasCredito'] ?? 0}',
                                                 ),
                                               ),
+                                            SizedBox(
+                                              width: 280,
+                                              child: Text(
+                                                'Vencimiento al abrir: ${(state.data?['cabecera']?['vencimiento'] as String?)?.split('T').first ?? 'Sin fecha'}\n'
+                                                'Días al abrir: ${state.data?['cabecera']?['diasCredito'] ?? 0}',
+                                              ),
+                                            ),
                                             for (final entrada in {
                                               'nitFactura':
                                                   'NIT de facturación',
@@ -228,7 +230,13 @@ class _EditorState extends State<_Editor> {
                                             }.entries)
                                               SizedBox(
                                                   width: 280,
-                                                  child: TextField(
+                                                  child: Focus(
+                                                    onFocusChange: (focus) {
+                                                      if (focus || !editable || state.busy) return;
+                                                      if (entrada.key == 'vendedor') context.read<CabeceraCubit>().revisarVendedor(campos['vendedor']!.text);
+                                                      if (entrada.key == 'bodega') context.read<CabeceraCubit>().revisarBodega(campos['bodega']!.text);
+                                                    },
+                                                    child: TextField(
                                                       controller:
                                                           campos[entrada.key],
                                                       enabled: editable &&
@@ -237,7 +245,7 @@ class _EditorState extends State<_Editor> {
                                                           labelText:
                                                               entrada.value,
                                                           border:
-                                                              const OutlineInputBorder()))),
+                                                              const OutlineInputBorder())))),
                                             SizedBox(
                                                 width: 280,
                                                 child: DropdownButtonFormField<
@@ -261,9 +269,11 @@ class _EditorState extends State<_Editor> {
                                                     ],
                                                     onChanged: editable &&
                                                             !state.busy
-                                                        ? (valor) => setState(
-                                                            () => condicion =
-                                                                valor!)
+                                                        ? (valor) async {
+                                                            if (valor == null) return;
+                                                            final ok = await context.read<CabeceraCubit>().cambiarCondicion(valor, clienteSeleccionado);
+                                                            if (ok && mounted) setState(() => condicion = valor);
+                                                          }
                                                         : null)),
                                           ]),
                                       const SizedBox(height: 20),

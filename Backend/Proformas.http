@@ -50,6 +50,42 @@ X-Usuario: EVALUADOR
 X-Anio: 2026
 X-Mes: 12
 
+### Seleccionar cliente: guarda NITCLIE inmediatamente
+PUT {{baseUrl}}/api/proformas/COT/1/cliente
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"cliente":"CLIE-CRED"}
+
+### Consultar si existe el vendedor al salir del campo
+GET {{baseUrl}}/api/proformas/vendedores/2
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+### Consultar si existe la bodega al salir del campo
+GET {{baseUrl}}/api/proformas/bodegas/BOD01
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+### Recalcular impuesto al cambiar condición (cliente seleccionado en esta edición)
+POST {{baseUrl}}/api/proformas/COT/1/recalcular-condicion
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"condicion":"CRE","clienteSeleccionado":true}
+
 ### Actualizar la cabecera después de abrir con la misma sesión
 PUT {{baseUrl}}/api/proformas/COT/1/cabecera
 Content-Type: application/json

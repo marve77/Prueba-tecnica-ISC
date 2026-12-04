@@ -62,6 +62,8 @@ Luego de validar el tipo, VB6 busca por empresa, código y número formateado. P
 3. Si el estatus es `I`, `F` o `T`, o existe cierre para el período de sesión, asigna `navegar`. No se deben inferir los nombres de todos los estados sin verificar otras rutinas.
 4. Si `USUARIOENUSO` contiene texto diferente a la identidad actual, asigna `navegar`. Si no hay conflicto y el modo no es `navegar`, actualiza el campo con la identidad actual. La identidad VB6 es `ComputerName|UserName|usuario`.
 
+**Avance de apertura:** la API comprueba `TIPODOC = COT` y `TIPOTRAN = SAL` antes de buscar el documento. Devuelve un aviso para documentos de otros períodos en los estados donde VB6 lo muestra; el aviso no cambia el modo de edición. Se agregaron pruebas unitarias de tipos, ausencia, período, cierre, estados y documento en uso, además de una prueba de pantalla del aviso. La identidad web sigue siendo distinta de la del VB6; no se ha verificado concurrencia entre ambas aplicaciones ni ejecutado VB6.
+
 Al recuperar datos, usa la fecha del documento como vencimiento si `DOC_FVENCE` es NULL; lee, entre otros, cliente, bodega, vendedor, total, descuento, impuesto y condición de pago. Luego intenta recuperar información derivada del cliente y del vendedor, llama a `LlenarDatosEvento` y a `BTNllenaprod_Click`. El estado y la bitácora figuran fuera de alcance en el SPEC. La llamada a `BTNllenaprod_Click` requiere atención: en modo crear o modificar puede actualizar líneas al recalcular Impuesto 1; por tanto, abrir para edición no es necesariamente una lectura pura.
 
 ### Riesgos y propuesta
@@ -91,6 +93,8 @@ El formulario recibe, entre otros: `NOMCLIE` como nombre de consulta; `NITFACTUR
 
 Tras asignar los datos, la rutina ejecuta inmediatamente `UPDATE DOCUMENTOS SET NITCLIE = ...`: el código del cliente se persiste al seleccionarlo. En cambio, en `BTNejecutar_Click` y `BTNsalir_Click` se guardan `NITCLIE`, `DOC_NIT`, `DOC_NOMREF`, `CODVEN`, `DOC_DIASCREDITO`, `DOC_DIRENTREGA` y `DOC_IMPUESTO1` entre otros campos. La lista y el tipo de precio quedan en variables del formulario para procesos posteriores; no se debe afirmar que esta rutina las graba en la cabecera.
 
+**Avance:** la API ahora expone la selección del cliente por proforma; tras validar el cliente escribe inmediatamente solo `NITCLIE`. Flutter la invoca al salir del campo o seleccionar el botón. La API conserva la comprobación de sesión ya existente, que es una diferencia documentada respecto a la sentencia VB6. La selección no dispara por sí misma `BTNllenaprod_Click`: en los extractos esta llamada ocurre al elegir contado o crédito.
+
 Si la recuperación devuelve falso, el formulario muestra `NO Definido`, limpia el NIT y dirección mostrados, reinicia impuesto, crédito y descuento, y usa `VPAR_lista` y `VPAR_tipoprecio`. En esa rama no ejecuta el `UPDATE` de cliente. Más tarde, `Validaciones` llama a `ExisteCLIENTE` y rechaza guardar si no existe; esa función fuerza una intercalación sensible a mayúsculas/minúsculas, mientras que la consulta de recuperación no especifica intercalación. Un error dentro de `RecuperarCLIENTE_COT` también puede devolver falso; la API debe distinguir error de acceso de cliente no encontrado.
 
 ### Ejemplo y pendientes
@@ -112,6 +116,8 @@ Para `CLIE-CRED` de `datos_prueba.sql`, el vendedor es 2 y los días configurado
 
 Al seleccionar un cliente, el formulario asigna al control de vendedor el `CODVEN` recuperado del cliente. En `Ndatos_LostFocus`, índice 0, consulta `VENDEDORES` por empresa y código y muestra `NOMVEN`, o `No Definido` si no lo recupera. Los controles de acceso de los permisos 390 y 392 están inactivos en el escenario; no debe inferirse que la pérdida de foco impide guardar un código inexistente: en la rutina examinada solo cambia el texto mostrado.
 
+Flutter consulta al salir del campo e informa si el vendedor existe; todavía no muestra `NOMVEN`. Al guardar, aplicación comprueba cliente y vendedor antes de bodega. La comprobación de bodega también se ejecuta al guardar, a diferencia del evento de pérdida de foco observado en VB6: es una diferencia pendiente de resolver y no debe presentarse como paridad exacta.
+
 Al guardar, `Validaciones` comprueba la existencia del vendedor por empresa y código, después de comprobar el cliente; `BTNejecutar_Click` y `BTNsalir_Click` guardan el código en `DOCUMENTOS.CODVEN`. La consulta de existencia no filtra `NOHABILITADOVEN`. Por separado, al comenzar el alta de producto, `TXTABCdatos_KeyPress` llama a `Vendedor_NO_HABILITADA`; esa rutina no se entrega y el escenario fija su resultado en `false`. No añadir a esta validación filtros no observados sin documentar la diferencia.
 
 ### Bodega
@@ -119,6 +125,8 @@ Al guardar, `Validaciones` comprueba la existencia del vendedor por empresa y c�
 Al crear, `NUMdocumento_KeyPress` exige `TIPOTRAN = 'SAL'` y toma `TIPODOCUMENTOS.BODEGASALIDA` para la nueva cabecera. Si se cambia el campo, `TXTdatos_LostFocus` índice 2 elimina espacios en los extremos y consulta `BODEGAS` por empresa y código mediante `ExisteBODEGA`; muestra error si no existe. La comparación fuerza `SQL_Latin1_General_CP1_CS_AS`, sensible a mayúsculas y minúsculas. El permiso 150 para acceso del usuario a la bodega está inactivo en el escenario. La consulta de existencia no comprueba `NOHABILITADOBOD`.
 
 La inserción inicial y los flujos de guardar y salir escriben la bodega en `DOCUMENTOS.BODEGASALIDA`. La validación examinada ocurre al salir del control; no se ha identificado en `Validaciones` una comprobación equivalente. **PENDIENTE:** completar el rastreo de caminos y decidir cómo el contrato HTTP preservará ese momento sin introducir una validación adicional inadvertida.
+
+Flutter ahora consulta la bodega al salir del campo e informa si no existe. No reproduce el cambio de foco del control VB6; sigue vigente la validación adicional al guardar indicada arriba.
 
 ### Ejemplo y pruebas propuestas
 
@@ -130,6 +138,7 @@ El escenario de datos incluye vendedores 1 y 2 y la bodega `BOD01`, que también
 
 - Al cambiar la fecha del documento con condición `CRE`, VB6 asigna los días de crédito del cliente y llama a `Ndatos_Change 1`. Con contado, calcula vencimiento sumando los días del control a la fecha. Al cambiar vencimiento, calcula la diferencia en días respecto a la fecha del documento. **PENDIENTE:** `Ndatos_Change` no está en el extracto; verificar sus efectos en lugar de inventarlos.
 - Al elegir contado asigna `CON`, cero días y recalcula líneas/totales mediante `BTNllenaprod_Click`. Al elegir crédito asigna `CRE`, recupera los días del cliente y también recalcula. El permiso 109 no está activo: la interfaz deshabilita la edición de días y vencimiento en esas ramas. La restricción condicional de crédito por permiso 213 tampoco está activa.
+- **Avance parcial:** al cambiar de condición, la interfaz solicita el recálculo de Impuesto 1 y muestra las líneas devueltas. El porcentaje proviene de la cabecera al abrir o del último cliente seleccionado en esa edición. La condición se persiste al guardar la cabecera. El recálculo de descuento automático y totales aún no está implementado; por ello no equivale a la rutina completa de VB6.
 - La pérdida de foco de tipo de cambio rechaza valores menores que cero, no muestra una prohibición de cero. **PENDIENTE:** comprobar divisiones y otras validaciones antes de aceptar cero en una operación completa.
 - `Validaciones` primero revisa el límite CF mayor a 2,500 cuando ambas banderas lo requieren; con dólares multiplica el total por el tipo de cambio. Luego, si fecha y período difieren, pide confirmación: el cliente de la API debe enviar esa decisión explícitamente. Después valida cliente y vendedor, en ese orden. Al guardar se escriben las fechas, días, condición y tipo de cambio. El buscador de proformas del SPEC no tiene una rutina equivalente en el extracto: filtrar por empresa y período es requisito del SPEC, no una regla probada en ese VB6.
 
@@ -210,7 +219,7 @@ Las reglas y la coordinación de la creación se encuentran en `DocumentosServic
 
 La API expone apertura, consulta de cliente y actualización de cabecera. Flutter usa `X-Sesion` para distinguir pestañas de un mismo usuario y libera al salir de forma explícita. Para compatibilidad con clientes anteriores el encabezado es opcional; no representa autenticación. Una caída o recarga puede dejar marcas abandonadas. La lectura del campo y su actualización no garantizan exclusión frente a accesos simultáneos; la mejora queda documentada como propuesta.
 
-**Nivel 1 aún no se considera completamente validado:** la apertura muestra las líneas almacenadas pero no ejecuta el recálculo de `BTNllenaprod_Click`. Los cambios de cabecera con líneas pueden dejar importes sin recalcular; falta implementar el comportamiento original y verificarlo. También faltan pruebas comparativas con VB6, cierre inesperado de sesión y precisión del tratamiento de fechas y del cliente.
+**Nivel 1 aún no se considera completamente validado:** se integró el recálculo de Impuesto 1 al abrir en modo editable para el escenario GT; falta el descuento automático de `BTNllenaprod_Click`. Los cambios de cabecera con líneas pueden dejar importes sin recalcular. También faltan pruebas comparativas con VB6, cierre inesperado de sesión y precisión del tratamiento de fechas y del cliente.
 
 ## Inventario de pendientes y funciones fuera de alcance
 
@@ -220,10 +229,16 @@ Referencia: `SPEC.md`, secciones 3.2 y 4, y `03_escenario/escenario.json`. Este 
 
 Avance posterior: al abrir, si `DOC_FVENCE` es NULL, la API devuelve como vencimiento la fecha del documento sin cambiar el valor almacenado. Al consultar un cliente, Flutter muestra su tipo y lista de precio, Impuesto 1 y días de crédito. Estas modificaciones no completan el recálculo de líneas ni demuestran paridad integral.
 
+La apertura también devuelve los datos derivados del cliente existente, si se encuentra en el catálogo; si ya no existe, conserva el código de cabecera y permite abrir sin datos derivados. La pantalla muestra estos datos y los días y vencimiento recibidos al abrir. Pruebas unitarias comprueban ambos casos de cliente; no sustituyen una prueba de integración con SQL Server.
+
+El recálculo de Impuesto 1 de la rama GT con permisos 243 y 247 y `VPAR_impu1SR = S` está conectado a la apertura editable. Aplicación decide el umbral; SQL Server ejecuta la fórmula original sobre columnas `float`, con parámetros y `CAST` decimal como en VB6. La marca de uso se confirma antes del recálculo, que se ejecuta en una transacción separada; falta comparar los límites de error y las operaciones posteriores con VB6. La implementación aislada con `decimal` sirve para estudiar la fórmula, pero no realiza la escritura de producción. Falta integrar `VerificaTotal` y el descuento automático (permiso 198), y recalcular al cambiar la cabecera.
+
+Se comprobó una fórmula en SQL Server, sin leer ni modificar datos: base `float` 100.01, IVA 12.0012 y tasa 5 % dan impuesto aproximado 5.0005 y total 117.0117. Esto no valida el flujo completo, umbrales ni descuentos.
+
 | Funcionalidad o rutina | Estado y motivo |
 |---|---|
-| Abrir una proforma y `BTNllenaprod_Click` | La API devuelve cabecera, líneas almacenadas y modo; no reproduce el recálculo de Impuesto 1 de la rutina llamada al abrir en VB6. Su implementación completa pertenece al nivel 2, pero afecta la paridad de apertura del nivel 1 cuando existen líneas. |
-| `TXTdatos_LostFocus` y cambios de condición | Se consultan datos derivados del cliente y se actualiza la cabecera, pero falta comprobar la secuencia de cambios y los efectos sobre líneas existentes, incluidos los recálculos relacionados con el cliente y contado/crédito. |
+| Abrir una proforma y `BTNllenaprod_Click` | La API devuelve cabecera, líneas y modo; en modo editable recalcula Impuesto 1 para el escenario GT. Falta el descuento automático y validar el flujo completo contra SQL Server. Su implementación completa pertenece al nivel 2, pero afecta la paridad de apertura del nivel 1 cuando existen líneas. |
+| `TXTdatos_LostFocus` y cambios de condición | Seleccionar cliente guarda `NITCLIE`; cambiar condición solicita el recálculo parcial de Impuesto 1. Faltan descuento automático, totales, el comportamiento completo si falla la selección y pruebas de integración sobre líneas existentes. |
 | `FECHAdatos_LostFocus` y `Ndatos_Change` | `Ndatos_Change` es invocada pero no está en los extractos; no se pueden verificar todos sus efectos con el material entregado. La implementación actual calcula el vencimiento sumando días a la fecha: hay que contrastar esa interpretación y documentar cualquier diferencia. |
 | Apertura y control de uso | Se determina modo y se marca el documento, pero faltan pruebas de integración y paridad de estados, períodos, sesiones simultáneas y cierre inesperado. La liberación explícita no resuelve por sí sola una sesión abandonada. |
 | Crear, listar y actualizar cabecera | Las operaciones existen, pero su presencia no demuestra todas las validaciones, campos y efectos del SPEC y VB6. Faltan pruebas de integración y comparación de casos normales y de borde. |

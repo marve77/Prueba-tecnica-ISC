@@ -48,7 +48,7 @@ class CabeceraCubit extends Cubit<CabeceraState> {
   Future<Map<String, dynamic>?> buscarCliente(String codigo) async {
     emit(state.copy(busy: true));
     try {
-      final cliente = await repo.cliente(codigo);
+      final cliente = await repo.seleccionarCliente(tipo, numero, codigo);
       emit(state.copy(busy: false));
       return cliente;
     } catch (e) {
@@ -64,6 +64,39 @@ class CabeceraCubit extends Cubit<CabeceraState> {
       emit(state.copy(busy: false, notice: 'Cabecera actualizada.'));
     } catch (e) {
       emit(state.copy(busy: false, error: mensaje(e)));
+    }
+  }
+
+  Future<bool> cambiarCondicion(String condicion, bool clienteSeleccionado) async {
+    emit(state.copy(busy: true));
+    try {
+      final lineas = await repo.recalcularCondicion(tipo, numero, condicion, clienteSeleccionado);
+      emit(state.copy(busy: false, data: {...?state.data, 'lineas': lineas}));
+      return true;
+    } catch (e) {
+      emit(state.copy(busy: false, error: mensaje(e)));
+      return false;
+    }
+  }
+
+  Future<void> revisarVendedor(String codigo) async {
+    final vendedor = int.tryParse(codigo);
+    if (vendedor == null) return;
+    try {
+      final existe = await repo.existeVendedor(vendedor);
+      emit(state.copy(notice: existe ? 'Vendedor encontrado.' : 'Vendedor no definido.'));
+    } catch (e) {
+      emit(state.copy(error: mensaje(e)));
+    }
+  }
+
+  Future<void> revisarBodega(String codigo) async {
+    if (codigo.trim().isEmpty) return;
+    try {
+      final existe = await repo.existeBodega(codigo.trim());
+      if (!existe) emit(state.copy(error: 'Código de bodega de salida no existe.'));
+    } catch (e) {
+      emit(state.copy(error: mensaje(e)));
     }
   }
 

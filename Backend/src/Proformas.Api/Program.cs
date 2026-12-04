@@ -43,7 +43,11 @@ proformas.MapGet("/", (HttpContext http, DocumentosService service, Cancellation
 proformas.MapPost("/", async (CrearProformaSolicitud solicitud, HttpContext http, DocumentosService service, CancellationToken ct) =>
     Results.Json(await service.CrearAsync((Sesion)http.Items[typeof(Sesion)]!, solicitud, ct), statusCode: StatusCodes.Status201Created));
 proformas.MapGet("/clientes/{cliente}", (string cliente, HttpContext http, CabeceraService service, CancellationToken ct) => service.ClienteAsync((Sesion)http.Items[typeof(Sesion)]!, cliente, ct));
+proformas.MapGet("/vendedores/{vendedor:int}", async (int vendedor, HttpContext http, CabeceraService service, CancellationToken ct) => Results.Ok(new { existe = await service.ExisteVendedorAsync((Sesion)http.Items[typeof(Sesion)]!, vendedor, ct) }));
+proformas.MapGet("/bodegas/{bodega}", async (string bodega, HttpContext http, CabeceraService service, CancellationToken ct) => Results.Ok(new { existe = await service.ExisteBodegaAsync((Sesion)http.Items[typeof(Sesion)]!, bodega, ct) }));
 proformas.MapPost("/{tipo}/{numero}/abrir", (string tipo, string numero, HttpContext http, CabeceraService service, CancellationToken ct) => service.AbrirAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, ct));
+proformas.MapPut("/{tipo}/{numero}/cliente", (string tipo, string numero, SeleccionarClienteSolicitud solicitud, HttpContext http, CabeceraService service, CancellationToken ct) => service.SeleccionarClienteAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, solicitud.Cliente, ct));
+proformas.MapPost("/{tipo}/{numero}/recalcular-condicion", (string tipo, string numero, RecalculoCondicionSolicitud solicitud, HttpContext http, CabeceraService service, CancellationToken ct) => service.RecalcularCondicionAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, solicitud, ct));
 proformas.MapPut("/{tipo}/{numero}/cabecera", async (string tipo, string numero, CabeceraSolicitud datos, HttpContext http, CabeceraService service, CancellationToken ct) =>
 {
     await service.ActualizarAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, datos, ct);
