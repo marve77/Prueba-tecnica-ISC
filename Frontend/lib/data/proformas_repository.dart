@@ -1,0 +1,188 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+class TipoProforma {
+  const TipoProforma(
+      {required this.codigo,
+      required this.descripcion,
+      required this.correlativo,
+      required this.primero});
+  final String codigo;
+  final String descripcion;
+  final num? correlativo;
+  final bool primero;
+
+  factory TipoProforma.fromJson(Map<String, dynamic> json) => TipoProforma(
+        codigo: json['codigo'] as String,
+        descripcion: json['descripcion'] as String? ?? '',
+        correlativo: json['correlativo'] as num?,
+        primero: json['primero'] as bool,
+      );
+}
+
+class Proforma {
+  const Proforma(
+      {required this.tipo,
+      required this.numero,
+      this.fecha,
+      this.cliente,
+      this.total,
+      this.estatus});
+  final String tipo;
+  final String numero;
+  final DateTime? fecha;
+  final String? cliente;
+  final num? total;
+  final String? estatus;
+
+  factory Proforma.fromJson(Map<String, dynamic> json) => Proforma(
+        tipo: json['tipo'] as String,
+        numero: json['numero'] as String,
+        fecha: json['fecha'] == null
+            ? null
+            : DateTime.tryParse(json['fecha'] as String),
+        cliente: json['cliente'] as String?,
+        total: json['total'] as num?,
+        estatus: json['estatus'] as String?,
+      );
+}
+
+class Sesion {
+  const Sesion(
+      {required this.empresa,
+      required this.usuario,
+      required this.anio,
+      required this.mes,
+      this.idSesion});
+  final String empresa;
+  final String usuario;
+  final int anio;
+  final int mes;
+  final String? idSesion;
+  Map<String, String> get headers => {
+        'X-Empresa': empresa,
+        'X-Usuario': usuario,
+        'X-Anio': '$anio',
+        'X-Mes': '$mes',
+        if (idSesion != null) 'X-Sesion': idSesion!,
+      };
+}
+
+String nuevaSesion() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message);
+  final String message;
+}
+
+abstract interface class ProformasRepository {
+  Future<List<Proforma>> listar();
+  Future<List<TipoProforma>> tipos();
+  Future<void> crear(String tipo, String numero);
+  Future<void> liberar(String tipo, String numero);
+  Future<Map<String, dynamic>> abrir(String tipo, String numero);
+  Future<Map<String, dynamic>> cliente(String codigo);
+  Future<void> actualizar(
+      String tipo, String numero, Map<String, dynamic> datos);
+}
+
+class HttpProformasRepository implements ProformasRepository {
+  HttpProformasRepository(this.client, this.baseUrl, this.sesion);
+  final http.Client client;
+  final String baseUrl;
+  final Sesion sesion;
+
+  Uri _uri(String path) =>
+      Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path');
+
+  Future<http.Response> _check(Future<http.Response> request) async {
+    late http.Response response;
+    try {
+      response = await request.timeout(const Duration(seconds: 20));
+    } on Exception {
+      throw const ApiException(
+          'No se pudo conectar con la API. Comprueba que el backend esté activo.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String? detail;
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic>) detail = body['detail'] as String?;
+      } on FormatException {
+        // El servidor no devolvió un problema en formato JSON.
+      }
+      throw ApiException(detail ??
+          'No se pudo completar la solicitud (${response.statusCode}).');
+    }
+    return response;
+  }
+
+  @override
+  Future<List<Proforma>> listar() async {
+    final response = await _check(
+        client.get(_uri('/api/proformas/'), headers: sesion.headers));
+    return (jsonDecode(response.body) as List)
+        .map((e) => Proforma.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<List<TipoProforma>> tipos() async {
+    final response = await _check(
+        client.get(_uri('/api/proformas/tipos'), headers: sesion.headers));
+    return (jsonDecode(response.body) as List)
+        .map((e) => TipoProforma.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> crear(String tipo, String numero) async {
+    await _check(client.post(_uri('/api/proformas/'),
+        headers: {...sesion.headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({'tipo': tipo, 'numero': numero})));
+  }
+
+  @override
+  Future<void> liberar(String tipo, String numero) async {
+    await _check(client.post(
+        _uri(
+            '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/liberar'),
+        headers: sesion.headers));
+  }
+
+  @override
+  Future<Map<String, dynamic>> abrir(String tipo, String numero) async {
+    final response = await _check(client.post(
+        _uri(
+            '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/abrir'),
+        headers: sesion.headers));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<Map<String, dynamic>> cliente(String codigo) async {
+    final response = await _check(client.get(
+        _uri('/api/proformas/clientes/${Uri.encodeComponent(codigo)}'),
+        headers: sesion.headers));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<void> actualizar(
+      String tipo, String numero, Map<String, dynamic> datos) async {
+    await _check(client.put(
+        _uri(
+            '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/cabecera'),
+        headers: {...sesion.headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(datos)));
+  }
+}

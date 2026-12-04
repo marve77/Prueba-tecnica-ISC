@@ -12,13 +12,19 @@ builder.Services.AddSingleton<ConexionSql>();
 builder.Services.AddScoped<VerificadorBaseDatos>();
 builder.Services.AddScoped<IDocumentosRepository, DocumentosRepository>();
 builder.Services.AddScoped<DocumentosService>();
+builder.Services.AddScoped<ICabeceraRepository, CabeceraRepository>();
+builder.Services.AddScoped<CabeceraService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ErrorHandler>();
+builder.Services.AddCors(options => options.AddPolicy("FlutterLocal", policy =>
+    policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+        .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
+    app.UseCors("FlutterLocal");
     app.UseSwagger();
     app.UseSwaggerUI();
 }
@@ -36,6 +42,13 @@ proformas.MapGet("/", (HttpContext http, DocumentosService service, Cancellation
     service.ListarAsync((Sesion)http.Items[typeof(Sesion)]!, ct));
 proformas.MapPost("/", async (CrearProformaSolicitud solicitud, HttpContext http, DocumentosService service, CancellationToken ct) =>
     Results.Json(await service.CrearAsync((Sesion)http.Items[typeof(Sesion)]!, solicitud, ct), statusCode: StatusCodes.Status201Created));
+proformas.MapGet("/clientes/{cliente}", (string cliente, HttpContext http, CabeceraService service, CancellationToken ct) => service.ClienteAsync((Sesion)http.Items[typeof(Sesion)]!, cliente, ct));
+proformas.MapPost("/{tipo}/{numero}/abrir", (string tipo, string numero, HttpContext http, CabeceraService service, CancellationToken ct) => service.AbrirAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, ct));
+proformas.MapPut("/{tipo}/{numero}/cabecera", async (string tipo, string numero, CabeceraSolicitud datos, HttpContext http, CabeceraService service, CancellationToken ct) =>
+{
+    await service.ActualizarAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, datos, ct);
+    return Results.NoContent();
+});
 proformas.MapPost("/{tipo}/{numero}/liberar", async (string tipo, string numero, HttpContext http, DocumentosService service, CancellationToken ct) =>
 {
     await service.LiberarAsync((Sesion)http.Items[typeof(Sesion)]!, tipo, numero, ct);

@@ -8,7 +8,7 @@ public class CreacionTests
     private static readonly Sesion Sesion = new("EMP-PRUEBA", "EVALUADOR", 2026, 12);
 
     [Fact]
-    public async Task Crear_usa_numero_formateado_y_confirma_despues_de_insertar_e_incrementar()
+    public async Task Crear_inserta_antes_de_intentar_incrementar_el_correlativo()
     {
         var repo = new RepositorioFalso();
         var servicio = Servicio(repo);
@@ -16,7 +16,7 @@ public class CreacionTests
         Assert.Equal(new ProformaCreada("COT", "1"), resultado);
         Assert.Equal("         1", repo.Transaccion.Documento!.Numero);
         Assert.Equal("CON", repo.Transaccion.Documento.Condicion);
-        Assert.Equal(new[] { "tipo", "existe", "cierre", "cambio", "insertar", "incrementar", "confirmar", "dispose" }, repo.Transaccion.Pasos);
+        Assert.Equal(new[] { "tipo", "existe", "cierre", "cambio", "insertar", "incrementar", "dispose" }, repo.Transaccion.Pasos);
     }
 
     [Fact]
@@ -40,13 +40,14 @@ public class CreacionTests
     }
 
     [Fact]
-    public async Task Conflicto_al_incrementar_no_confirma_transaccion()
+    public async Task Error_en_incremento_no_revierte_el_documento()
     {
         var repo = new RepositorioFalso();
-        repo.Transaccion.Filas = 0;
-        await Assert.ThrowsAsync<DocumentoSoloLecturaException>(() => Servicio(repo).CrearAsync(Sesion, new("COT", "1"), default));
+        repo.Transaccion.IncrementoExitoso = false;
+        var resultado = await Servicio(repo).CrearAsync(Sesion, new("COT", "1"), default);
+        Assert.Equal("1", resultado.Numero);
         Assert.Contains("insertar", repo.Transaccion.Pasos);
-        Assert.DoesNotContain("confirmar", repo.Transaccion.Pasos);
+        Assert.Contains("incrementar", repo.Transaccion.Pasos);
         Assert.Contains("dispose", repo.Transaccion.Pasos);
     }
 
@@ -55,9 +56,9 @@ public class CreacionTests
     {
         var repo = new RepositorioFalso();
         repo.Transaccion.Tipo = new("COT", "SAL", "N", 2, false, "BOD01", "CON");
-        repo.Transaccion.Filas = 0;
+        repo.Transaccion.IncrementoExitoso = true;
         await Servicio(repo).CrearAsync(Sesion, new("COT", "1"), default);
-        Assert.Contains("confirmar", repo.Transaccion.Pasos);
+        Assert.Contains("incrementar", repo.Transaccion.Pasos);
     }
 
     private static DocumentosService Servicio(RepositorioFalso repo) => new(repo, new ParametrosOptions { VPAR_concre = "CON" });
@@ -76,15 +77,14 @@ public class CreacionTests
         public List<string> Pasos { get; } = [];
         public TipoCreacion? Tipo { get; set; } = new("COT", "SAL", "N", 1, true, "BOD01", "CON");
         public bool Cerrado { get; set; }
-        public int Filas { get; set; } = 1;
+        public bool IncrementoExitoso { get; set; } = true;
         public DatosNuevaProforma? Documento { get; private set; }
         public Task<TipoCreacion?> ObtenerTipoAsync(string e, string t, CancellationToken ct) { Pasos.Add("tipo"); return Task.FromResult(Tipo); }
         public Task<bool> ExisteDocumentoAsync(string e, string t, string n, CancellationToken ct) { Pasos.Add("existe"); return Task.FromResult(false); }
         public Task<bool> ExisteCierreAsync(Sesion s, CancellationToken ct) { Pasos.Add("cierre"); return Task.FromResult(Cerrado); }
         public Task<double?> ObtenerTipoCambioAsync(string e, CancellationToken ct) { Pasos.Add("cambio"); return Task.FromResult<double?>(7.8); }
         public Task InsertarAsync(DatosNuevaProforma d, CancellationToken ct) { Pasos.Add("insertar"); Documento = d; return Task.CompletedTask; }
-        public Task<int> IncrementarCorrelativoAsync(string e, string t, double n, string o, CancellationToken ct) { Pasos.Add("incrementar"); return Task.FromResult(Filas); }
-        public Task ConfirmarAsync(CancellationToken ct) { Pasos.Add("confirmar"); return Task.CompletedTask; }
+        public Task<bool> IncrementarCorrelativoAsync(string e, string t, double n, string o, CancellationToken ct) { Pasos.Add("incrementar"); return Task.FromResult(IncrementoExitoso); }
         public ValueTask DisposeAsync() { Pasos.Add("dispose"); return ValueTask.CompletedTask; }
     }
 }

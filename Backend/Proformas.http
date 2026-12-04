@@ -34,3 +34,37 @@ X-Empresa: EMP-PRUEBA
 X-Usuario: EVALUADOR
 X-Anio: 2026
 X-Mes: 12
+
+### Abrir una proforma: conserva la marca de uso si está disponible
+POST {{baseUrl}}/api/proformas/COT/1/abrir
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+### Consultar los datos derivados de un cliente
+GET {{baseUrl}}/api/proformas/clientes/CLIE-CRED
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+
+### Actualizar la cabecera después de abrir con la misma sesión
+PUT {{baseUrl}}/api/proformas/COT/1/cabecera
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"cliente":"CLIE-CRED","vendedor":2,"bodega":"BOD01","fecha":"2026-12-04","condicion":"CRE","tipoCambio":7.8,"nitFactura":"10000002","nombreFactura":"Cliente credito","direccionEntrega":"Direccion de prueba","observaciones":""}
+
+### Liberar usando el mismo identificador de sesión
+POST {{baseUrl}}/api/proformas/COT/1/liberar
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111

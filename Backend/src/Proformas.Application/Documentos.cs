@@ -16,8 +16,7 @@ public interface ICreacionDocumento : IAsyncDisposable
     Task<bool> ExisteCierreAsync(Sesion sesion, CancellationToken ct);
     Task<double?> ObtenerTipoCambioAsync(string empresa, CancellationToken ct);
     Task InsertarAsync(DatosNuevaProforma documento, CancellationToken ct);
-    Task<int> IncrementarCorrelativoAsync(string empresa, string tipo, double numero, string origen, CancellationToken ct);
-    Task ConfirmarAsync(CancellationToken ct);
+    Task<bool> IncrementarCorrelativoAsync(string empresa, string tipo, double numero, string origen, CancellationToken ct);
 }
 
 public interface IDocumentosRepository
@@ -68,11 +67,10 @@ public sealed class DocumentosService(IDocumentosRepository repository, Parametr
         var identidad = Identidad(sesion);
         var condicion = tipo.Condicion is "CON" or "CRE" ? tipo.Condicion : parametros.VPAR_concre;
         await transaccion.InsertarAsync(new DatosNuevaProforma(sesion, codigo, numeroDb, fecha.Date, fecha.ToString("HH:mm:ss"), tipo.BodegaSalida, cambio.Value, identidad, condicion), ct);
-        var incrementadas = await transaccion.IncrementarCorrelativoAsync(sesion.Empresa, codigo, numeroValor, identidad, ct);
-        if (numeroValor == tipo.Correlativo && incrementadas != 1) throw new DocumentoSoloLecturaException("El correlativo fue modificado por otro usuario.");
-        await transaccion.ConfirmarAsync(ct);
+        // VB6 intenta incrementar después de insertar e ignora el resultado de la función.
+        _ = await transaccion.IncrementarCorrelativoAsync(sesion.Empresa, codigo, numeroValor, identidad, ct);
         return new ProformaCreada(codigo, numero);
     }
 
-    private static string Identidad(Sesion sesion) => $"WEB|API|{sesion.Usuario}";
+    private static string Identidad(Sesion sesion) => sesion.Identidad;
 }
