@@ -26,4 +26,4 @@ flutter pub get
 flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:5000
 ```
 
-Ajuste `API_BASE_URL` a la dirección de la API. La carga de tablas, los datos de prueba y el flujo de proformas se implementarán posteriormente.
+Ajuste `API_BASE_URL` a la dirección de la API. La automatización de carga de tablas y el flujo de proformas se implementarán posteriormente.
