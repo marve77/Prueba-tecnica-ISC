@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.dart_tool/
+**/.flutter-plugins*
+**/build/
+**/coverage/
+**/.vs/
+**/.idea/
+**/appsettings.Development.json
+Backend/db/.env
