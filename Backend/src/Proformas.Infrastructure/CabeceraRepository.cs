@@ -65,18 +65,19 @@ internal sealed class CabeceraSql(SqlConnection conexion, DbTransaction tx) : IC
         UPDATE dbo.DOCUMENTOS SET NITCLIE=@Cliente WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
         """, new { sesion.Empresa, Tipo = tipo, Numero = numero, Cliente = cliente }, tx, cancellationToken: ct));
     public async Task<bool> VendedorAsync(Sesion sesion, int vendedor, CancellationToken ct) => await conexion.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.VENDEDORES WHERE EMP_NIT=@Empresa AND CODVEN=@Vendedor", new { sesion.Empresa, Vendedor = vendedor }, tx, cancellationToken: ct)) > 0;
+    public Task<string?> NombreVendedorAsync(Sesion sesion, int vendedor, CancellationToken ct) => conexion.QuerySingleOrDefaultAsync<string>(new CommandDefinition("SELECT NOMVEN FROM dbo.VENDEDORES WHERE EMP_NIT=@Empresa AND CODVEN=@Vendedor", new { sesion.Empresa, Vendedor = vendedor }, tx, cancellationToken: ct));
     public async Task<bool> BodegaAsync(Sesion sesion, string bodega, CancellationToken ct) => await conexion.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.BODEGAS WHERE EMP_NIT=@Empresa AND CODBODEGA=@Bodega COLLATE SQL_Latin1_General_CP1_CS_AS", new { sesion.Empresa, Bodega = bodega }, tx, cancellationToken: ct)) > 0;
     public Task<int> TomarAsync(Sesion sesion, string tipo, string numero, string identidad, CancellationToken ct) => conexion.ExecuteAsync(new CommandDefinition("""
         UPDATE dbo.DOCUMENTOS SET USUARIOENUSO=@Identidad
         WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
         """, new { sesion.Empresa, Tipo = tipo, Numero = numero, Identidad = identidad }, tx, cancellationToken: ct));
-    public Task<int> ActualizarAsync(Sesion sesion, string tipo, string numero, string identidad, CabeceraSolicitud datos, ClienteDatos cliente, int dias, CancellationToken ct) => conexion.ExecuteAsync(new CommandDefinition("""
+    public Task<int> ActualizarAsync(Sesion sesion, string tipo, string numero, string identidad, CabeceraSolicitud datos, ClienteDatos cliente, int dias, DateTime? vencimiento, double impuesto, CancellationToken ct) => conexion.ExecuteAsync(new CommandDefinition("""
         UPDATE dbo.DOCUMENTOS SET NITCLIE=@Cliente,DOC_NIT=@NitFactura,DOC_NOMREF=@NombreFactura,
           BODEGASALIDA=@Bodega,CODVEN=@Vendedor,DOC_FECHA=@Fecha,DOC_FVENCE=@Vencimiento,
           DOC_DIASCREDITO=@Dias,DOC_CONTADOCREDITO=@Condicion,DOC_TIPOCAMBIO=@TipoCambio,
           DOC_IMPUESTO1=@Impuesto1,DOC_DIRENTREGA=@DireccionEntrega,DOC_OBS=@Observaciones
-        WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero AND USUARIOENUSO=@Identidad
-        """, new { sesion.Empresa, Tipo = tipo, Numero = numero, Identidad = identidad, Cliente = cliente.Codigo, datos.NitFactura, datos.NombreFactura, Bodega = datos.Bodega.Trim(), datos.Vendedor, Fecha = datos.Fecha.Date, Vencimiento = datos.Fecha.Date.AddDays(dias), Dias = dias, datos.Condicion, datos.TipoCambio, Impuesto1 = cliente.Impuesto1 ?? 0, datos.DireccionEntrega, datos.Observaciones }, tx, cancellationToken: ct));
+        WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
+        """, new { sesion.Empresa, Tipo = tipo, Numero = numero, Identidad = identidad, Cliente = cliente.Codigo, datos.NitFactura, datos.NombreFactura, Bodega = datos.Bodega?.Trim() ?? "", datos.Vendedor, Fecha = datos.Fecha.Date, Vencimiento = vencimiento, Dias = dias, datos.Condicion, datos.TipoCambio, Impuesto1 = impuesto, datos.DireccionEntrega, datos.Observaciones }, tx, cancellationToken: ct));
     public Task ConfirmarAsync(CancellationToken ct) => tx.CommitAsync(ct);
     public async ValueTask DisposeAsync() { await tx.DisposeAsync(); await conexion.DisposeAsync(); }
 }

@@ -6,6 +6,7 @@ import '../features/proformas/proformas_page.dart';
 import '../features/proformas/proformas_cubit.dart';
 import '../features/proformas/cabecera_page.dart';
 import 'dependencies.dart';
+import 'presentation.dart';
 
 final _router = GoRouter(routes: [
   GoRoute(
@@ -28,10 +29,8 @@ class ProformasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
         title: 'Proformas',
-        theme: ThemeData(
-            colorSchemeSeed: const Color(0xff315a70),
-            useMaterial3: true,
-            scaffoldBackgroundColor: const Color(0xfff5f7f6)),
+        debugShowCheckedModeBanner: false,
+        theme: proformasTheme(),
         routerConfig: _router,
       );
 }

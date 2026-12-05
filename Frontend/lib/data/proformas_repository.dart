@@ -80,8 +80,11 @@ String nuevaSesion() {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message,
+      {this.confirmacionFecha = false, this.statusCode});
   final String message;
+  final bool confirmacionFecha;
+  final int? statusCode;
 }
 
 abstract interface class ProformasRepository {
@@ -91,9 +94,12 @@ abstract interface class ProformasRepository {
   Future<void> liberar(String tipo, String numero);
   Future<Map<String, dynamic>> abrir(String tipo, String numero);
   Future<Map<String, dynamic>> cliente(String codigo);
-  Future<Map<String, dynamic>> seleccionarCliente(String tipo, String numero, String codigo);
-  Future<List<dynamic>> recalcularCondicion(String tipo, String numero, String condicion, bool clienteSeleccionado);
+  Future<Map<String, dynamic>> seleccionarCliente(
+      String tipo, String numero, String codigo);
+  Future<List<dynamic>> recalcularCondicion(
+      String tipo, String numero, String condicion, bool clienteSeleccionado);
   Future<bool> existeVendedor(int vendedor);
+  Future<String?> nombreVendedor(int vendedor);
   Future<bool> existeBodega(String bodega);
   Future<void> actualizar(
       String tipo, String numero, Map<String, dynamic> datos);
@@ -118,14 +124,21 @@ class HttpProformasRepository implements ProformasRepository {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? detail;
+      String? title;
       try {
         final body = jsonDecode(response.body);
-        if (body is Map<String, dynamic>) detail = body['detail'] as String?;
+        if (body is Map<String, dynamic>) {
+          detail = body['detail'] as String?;
+          title = body['title'] as String?;
+        }
       } on FormatException {
         // El servidor no devolvió un problema en formato JSON.
       }
-      throw ApiException(detail ??
-          'No se pudo completar la solicitud (${response.statusCode}).');
+      throw ApiException(
+          detail ??
+              'No se pudo completar la solicitud (${response.statusCode}).',
+          confirmacionFecha: title == 'Confirmación de fecha',
+          statusCode: response.statusCode);
     }
     return response;
   }
@@ -152,7 +165,11 @@ class HttpProformasRepository implements ProformasRepository {
   Future<void> crear(String tipo, String numero) async {
     await _check(client.post(_uri('/api/proformas/'),
         headers: {...sesion.headers, 'Content-Type': 'application/json'},
-        body: jsonEncode({'tipo': tipo, 'numero': numero})));
+        body: jsonEncode({
+          'tipo': tipo,
+          'numero': numero,
+          'fechaHoraCliente': DateTime.now().toIso8601String()
+        })));
   }
 
   @override
@@ -181,34 +198,54 @@ class HttpProformasRepository implements ProformasRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> seleccionarCliente(String tipo, String numero, String codigo) async {
+  Future<Map<String, dynamic>> seleccionarCliente(
+      String tipo, String numero, String codigo) async {
     final response = await _check(client.put(
-        _uri('/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/cliente'),
+        _uri(
+            '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/cliente'),
         headers: {...sesion.headers, 'Content-Type': 'application/json'},
         body: jsonEncode({'cliente': codigo})));
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   @override
-  Future<List<dynamic>> recalcularCondicion(String tipo, String numero, String condicion, bool clienteSeleccionado) async {
+  Future<List<dynamic>> recalcularCondicion(String tipo, String numero,
+      String condicion, bool clienteSeleccionado) async {
     final response = await _check(client.post(
-      _uri('/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/recalcular-condicion'),
+      _uri(
+          '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/recalcular-condicion'),
       headers: {...sesion.headers, 'Content-Type': 'application/json'},
-      body: jsonEncode({'condicion': condicion, 'clienteSeleccionado': clienteSeleccionado}),
+      body: jsonEncode(
+          {'condicion': condicion, 'clienteSeleccionado': clienteSeleccionado}),
     ));
     return jsonDecode(response.body) as List<dynamic>;
   }
 
   @override
   Future<bool> existeVendedor(int vendedor) async {
-    final response = await _check(client.get(_uri('/api/proformas/vendedores/$vendedor'), headers: sesion.headers));
-    return (jsonDecode(response.body) as Map<String, dynamic>)['existe'] == true;
+    final response = await _check(client.get(
+        _uri('/api/proformas/vendedores/$vendedor'),
+        headers: sesion.headers));
+    return (jsonDecode(response.body) as Map<String, dynamic>)['existe'] ==
+        true;
+  }
+
+  @override
+  Future<String?> nombreVendedor(int vendedor) async {
+    final response = await _check(client.get(
+        _uri('/api/proformas/vendedores/$vendedor/nombre'),
+        headers: sesion.headers));
+    return (jsonDecode(response.body) as Map<String, dynamic>)['nombre']
+        as String?;
   }
 
   @override
   Future<bool> existeBodega(String bodega) async {
-    final response = await _check(client.get(_uri('/api/proformas/bodegas/${Uri.encodeComponent(bodega)}'), headers: sesion.headers));
-    return (jsonDecode(response.body) as Map<String, dynamic>)['existe'] == true;
+    final response = await _check(client.get(
+        _uri('/api/proformas/bodegas/${Uri.encodeComponent(bodega)}'),
+        headers: sesion.headers));
+    return (jsonDecode(response.body) as Map<String, dynamic>)['existe'] ==
+        true;
   }
 
   @override

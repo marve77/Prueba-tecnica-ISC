@@ -9,6 +9,7 @@ public sealed class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHandl
     {
         var (status, title, detail) = exception switch
         {
+            ConfirmacionFechaException => (400, "Confirmación de fecha", exception.Message),
             ReglaNegocioException => (400, "Regla de negocio", exception.Message),
             RecursoNoEncontradoException => (404, "Recurso no encontrado", exception.Message),
             DocumentoSoloLecturaException => (409, "Documento de solo lectura", exception.Message),

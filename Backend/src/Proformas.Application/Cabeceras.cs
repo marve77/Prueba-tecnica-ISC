@@ -31,7 +31,7 @@ public sealed record TipoApertura(string? TipoDoc, string? TipoTran);
 public sealed record ClienteDatos(string Codigo, string? Nombre, string? NitFactura, string? NombreFactura, string? Direccion, int? Vendedor, int? DiasCredito, double? Impuesto1, string? TipoPrecio, string? Lista, string? Categoria);
 public sealed record SeleccionarClienteSolicitud(string Cliente);
 public sealed record RecalculoCondicionSolicitud(string Condicion, bool ClienteSeleccionado);
-public sealed record CabeceraSolicitud(string Cliente, int Vendedor, string Bodega, DateTime Fecha, string Condicion, double TipoCambio, string? NitFactura, string? NombreFactura, string? DireccionEntrega, string? Observaciones);
+public sealed record CabeceraSolicitud(string Cliente, int Vendedor, string Bodega, DateTime Fecha, string Condicion, double TipoCambio, string? NitFactura, string? NombreFactura, string? DireccionEntrega, string? Observaciones, bool ClienteSeleccionado = false, bool ConfirmarFechaFueraPeriodo = false, bool CondicionSeleccionada = false);
 
 public interface ICabeceraTransaccion : IAsyncDisposable
 {
@@ -44,9 +44,10 @@ public interface ICabeceraTransaccion : IAsyncDisposable
     Task<ClienteDatos?> ClienteAsync(Sesion sesion, string cliente, CancellationToken ct);
     Task<int> SeleccionarClienteAsync(Sesion sesion, string tipo, string numero, string cliente, CancellationToken ct);
     Task<bool> VendedorAsync(Sesion sesion, int vendedor, CancellationToken ct);
+    Task<string?> NombreVendedorAsync(Sesion sesion, int vendedor, CancellationToken ct);
     Task<bool> BodegaAsync(Sesion sesion, string bodega, CancellationToken ct);
     Task<int> TomarAsync(Sesion sesion, string tipo, string numero, string identidad, CancellationToken ct);
-    Task<int> ActualizarAsync(Sesion sesion, string tipo, string numero, string identidad, CabeceraSolicitud datos, ClienteDatos cliente, int dias, CancellationToken ct);
+    Task<int> ActualizarAsync(Sesion sesion, string tipo, string numero, string identidad, CabeceraSolicitud datos, ClienteDatos cliente, int dias, DateTime? vencimiento, double impuesto, CancellationToken ct);
     Task ConfirmarAsync(CancellationToken ct);
 }
 public interface ICabeceraRepository
@@ -116,6 +117,14 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
         return existe;
     }
 
+    public async Task<string?> NombreVendedorAsync(Sesion sesion, int vendedor, CancellationToken ct)
+    {
+        await using var tx = await repo.IniciarAsync(ct);
+        var nombre = await tx.NombreVendedorAsync(sesion, vendedor, ct);
+        await tx.ConfirmarAsync(ct);
+        return nombre;
+    }
+
     public async Task<bool> ExisteBodegaAsync(Sesion sesion, string bodega, CancellationToken ct)
     {
         await using var tx = await repo.IniciarAsync(ct);
@@ -131,7 +140,7 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
         await using var tx = await repo.IniciarAsync(ct);
         var doc = await tx.BuscarAsync(sesion, tipo, num, ct) ?? throw new RecursoNoEncontradoException("La proforma no existe.");
         var motivo = Motivo(doc, await tx.CierreAsync(sesion, ct), Identidad(sesion));
-        if (motivo != null || doc.UsuarioEnUso != Identidad(sesion)) throw new DocumentoSoloLecturaException(motivo ?? "Abra la proforma para modificarla.");
+        if (motivo != null) throw new DocumentoSoloLecturaException(motivo);
         var datos = await tx.ClienteAsync(sesion, cliente.Trim().ToUpperInvariant(), ct) ?? throw new RecursoNoEncontradoException("El cliente no existe.");
         if (datos.Categoria is "I01" or "I02" or "I03") throw new ReglaNegocioException("No se puede facturar a este cliente.");
         await tx.SeleccionarClienteAsync(sesion, tipo, num, datos.Codigo, ct);
@@ -146,7 +155,7 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
         await using var tx = await repo.IniciarAsync(ct);
         var doc = await tx.BuscarAsync(sesion, tipo, num, ct) ?? throw new RecursoNoEncontradoException("La proforma no existe.");
         var motivo = Motivo(doc, await tx.CierreAsync(sesion, ct), Identidad(sesion));
-        if (motivo != null || doc.UsuarioEnUso != Identidad(sesion)) throw new DocumentoSoloLecturaException(motivo ?? "Abra la proforma para modificarla.");
+        if (motivo != null) throw new DocumentoSoloLecturaException(motivo);
         var impuesto = doc.Impuesto1 ?? 0;
         if (solicitud.ClienteSeleccionado && !string.IsNullOrWhiteSpace(doc.Cliente))
             impuesto = (await tx.ClienteAsync(sesion, doc.Cliente.Trim(), ct))?.Impuesto1 ?? 0;
@@ -171,14 +180,27 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
         await using var tx = await repo.IniciarAsync(ct);
         var doc = await tx.BuscarAsync(sesion, tipo, num, ct) ?? throw new RecursoNoEncontradoException("La proforma no existe.");
         var motivo = Motivo(doc, await tx.CierreAsync(sesion, ct), Identidad(sesion));
-        if (motivo != null || doc.UsuarioEnUso != Identidad(sesion)) throw new DocumentoSoloLecturaException(motivo ?? "Abra la proforma para modificarla.");
+        if (motivo != null) throw new DocumentoSoloLecturaException(motivo);
+        if ((datos.Fecha.Year != sesion.Anio || datos.Fecha.Month != sesion.Mes) && !datos.ConfirmarFechaFueraPeriodo)
+            throw new ConfirmacionFechaException("La fecha de la proforma es diferente al período de proceso. ¿Desea continuar?");
         var cliente = await tx.ClienteAsync(sesion, datos.Cliente.Trim().ToUpperInvariant(), ct) ?? throw new ReglaNegocioException("El cliente no existe.");
         if (cliente.Categoria is "I01" or "I02" or "I03") throw new ReglaNegocioException("No se puede facturar a este cliente.");
         if (!await tx.VendedorAsync(sesion, datos.Vendedor, ct)) throw new ReglaNegocioException("El vendedor no existe.");
-        if (string.IsNullOrWhiteSpace(datos.Bodega)) throw new ReglaNegocioException("La bodega es obligatoria.");
-        if (!await tx.BodegaAsync(sesion, datos.Bodega.Trim(), ct)) throw new ReglaNegocioException("La bodega no existe.");
-        var dias = datos.Condicion == "CRE" ? cliente.DiasCredito ?? 0 : 0;
-        if (await tx.ActualizarAsync(sesion, tipo, num, Identidad(sesion), datos, cliente, dias, ct) != 1) throw new DocumentoSoloLecturaException("El documento cambió o ya no está disponible para edición.");
+        var cambioCliente = datos.ClienteSeleccionado || !string.Equals(doc.Cliente?.Trim(), cliente.Codigo.Trim(), StringComparison.OrdinalIgnoreCase);
+        // Los eventos contado/crédito reasignan días incluso si la condición final
+        // coincide con la guardada (por ejemplo, crédito → contado → crédito).
+        var cambioCondicion = datos.CondicionSeleccionada || datos.Condicion != doc.Condicion;
+        var cambioFecha = datos.Fecha.Date != doc.Fecha?.Date;
+        var dias = doc.DiasCredito ?? 0;
+        if (cambioCliente || cambioCondicion || (cambioFecha && datos.Condicion == "CRE"))
+            dias = datos.Condicion == "CRE" ? cliente.DiasCredito ?? 0 : 0;
+        // Ndatos_Change no fue entregado. Para cambios que lo invocan se mantiene
+        // el supuesto documentado de sumar los días; si no hay cambios se conserva el vencimiento.
+        var vencimiento = cambioCliente || cambioCondicion || cambioFecha
+            ? datos.Fecha.Date.AddDays(dias)
+            : doc.Vencimiento ?? doc.Fecha;
+        var impuesto = cambioCliente ? cliente.Impuesto1 ?? 0 : doc.Impuesto1 ?? 0;
+        if (await tx.ActualizarAsync(sesion, tipo, num, Identidad(sesion), datos, cliente, dias, vencimiento, impuesto, ct) != 1) throw new DocumentoSoloLecturaException("El documento cambió o ya no está disponible para edición.");
         await tx.ConfirmarAsync(ct);
     }
 }

@@ -63,6 +63,18 @@ public class CreacionTests
 
     private static DocumentosService Servicio(RepositorioFalso repo) => new(repo, new ParametrosOptions { VPAR_concre = "CON" });
 
+    [Fact]
+    public async Task Crear_usa_fecha_cliente_y_cambio_uno_si_no_recupera_parametros()
+    {
+        var repo = new RepositorioFalso();
+        repo.Transaccion.Cambio = null;
+        var fecha = new DateTime(2026, 12, 4, 10, 11, 12);
+        await Servicio(repo).CrearAsync(Sesion, new("COT", "1", fecha), default);
+        Assert.Equal(1, repo.Transaccion.Documento!.Cambio);
+        Assert.Equal(fecha.Date, repo.Transaccion.Documento.Fecha);
+        Assert.Equal("10:11:12", repo.Transaccion.Documento.Hora);
+    }
+
     private sealed class RepositorioFalso : IDocumentosRepository
     {
         public TransaccionFalsa Transaccion { get; } = new();
@@ -77,12 +89,13 @@ public class CreacionTests
         public List<string> Pasos { get; } = [];
         public TipoCreacion? Tipo { get; set; } = new("COT", "SAL", "N", 1, true, "BOD01", "CON");
         public bool Cerrado { get; set; }
+        public double? Cambio { get; set; } = 7.8;
         public bool IncrementoExitoso { get; set; } = true;
         public DatosNuevaProforma? Documento { get; private set; }
         public Task<TipoCreacion?> ObtenerTipoAsync(string e, string t, CancellationToken ct) { Pasos.Add("tipo"); return Task.FromResult(Tipo); }
         public Task<bool> ExisteDocumentoAsync(string e, string t, string n, CancellationToken ct) { Pasos.Add("existe"); return Task.FromResult(false); }
         public Task<bool> ExisteCierreAsync(Sesion s, CancellationToken ct) { Pasos.Add("cierre"); return Task.FromResult(Cerrado); }
-        public Task<double?> ObtenerTipoCambioAsync(string e, CancellationToken ct) { Pasos.Add("cambio"); return Task.FromResult<double?>(7.8); }
+        public Task<double?> ObtenerTipoCambioAsync(string e, CancellationToken ct) { Pasos.Add("cambio"); return Task.FromResult(Cambio); }
         public Task InsertarAsync(DatosNuevaProforma d, CancellationToken ct) { Pasos.Add("insertar"); Documento = d; return Task.CompletedTask; }
         public Task<bool> IncrementarCorrelativoAsync(string e, string t, double n, string o, CancellationToken ct) { Pasos.Add("incrementar"); return Task.FromResult(IncrementoExitoso); }
         public ValueTask DisposeAsync() { Pasos.Add("dispose"); return ValueTask.CompletedTask; }

@@ -4,7 +4,7 @@ namespace Proformas.Application;
 
 public sealed record TipoDocumento(string Codigo, string? Descripcion, double? Correlativo, bool Primero);
 public sealed record ResumenProforma(string Tipo, string Numero, DateTime? Fecha, string? Cliente, double? Total, string? Estatus);
-public sealed record CrearProformaSolicitud(string Tipo, string Numero);
+public sealed record CrearProformaSolicitud(string Tipo, string Numero, DateTime? FechaHoraCliente = null);
 public sealed record ProformaCreada(string Tipo, string Numero);
 public sealed record TipoCreacion(string? TipoDoc, string? TipoTran, string? TipoCorre, double Correlativo, bool VerificaCorrelativo, string? BodegaSalida, string? Condicion);
 public sealed record DatosNuevaProforma(Sesion Sesion, string Tipo, string Numero, DateTime Fecha, string Hora, string? Bodega, double Cambio, string Identidad, string Condicion);
@@ -62,8 +62,9 @@ public sealed class DocumentosService(IDocumentosRepository repository, Parametr
         if (tipo.TipoCorre != "A" && numeroValor > tipo.Correlativo) throw new ReglaNegocioException("El número es mayor al correlativo.");
         if (tipo.VerificaCorrelativo && numeroValor < tipo.Correlativo) throw new ReglaNegocioException("El número es menor al correlativo.");
         var cambio = await transaccion.ObtenerTipoCambioAsync(sesion.Empresa, ct);
-        if (cambio is null) throw new ReglaNegocioException("La empresa no tiene tipo de cambio configurado.");
-        var fecha = DateTime.Now;
+        // RecuperarParametros (221) asigna 1 cuando no recupera la fila.
+        cambio ??= 1;
+        var fecha = solicitud.FechaHoraCliente ?? DateTime.Now;
         var identidad = Identidad(sesion);
         var condicion = tipo.Condicion is "CON" or "CRE" ? tipo.Condicion : parametros.VPAR_concre;
         await transaccion.InsertarAsync(new DatosNuevaProforma(sesion, codigo, numeroDb, fecha.Date, fecha.ToString("HH:mm:ss"), tipo.BodegaSalida, cambio.Value, identidad, condicion), ct);

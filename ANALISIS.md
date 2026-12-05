@@ -1,6 +1,85 @@
 # Análisis de migración: proformas
 
-Documento de análisis para orientar el desarrollo. La implementación y las pruebas de paridad aún están pendientes. Las decisiones sujetas a evidencia adicional se identifican como `PENDIENTE`.
+Informe de análisis y seguimiento de la migración. El nivel 1 está implementado funcionalmente con diferencias y verificaciones pendientes; existe una parte del recálculo del nivel 2. No se ha ejecutado el VB6 original ni demostrado paridad completa. Las decisiones sujetas a evidencia adicional se identifican como `PENDIENTE`.
+
+Catálogo de comportamiento observado: [Reglas de negocio extraídas del VB6](entregable/REGLAS_NEGOCIO_VB6.md). Este informe conserva el estado de implementación y las decisiones de migración; el catálogo describe las reglas de los extractos y sus límites.
+
+## Lectura del informe y trazabilidad
+
+### Orientación comunicada por el entrevistador
+
+Según el fragmento de transcripción compartido por el candidato, la evaluación prioriza comprender la lógica y el trabajo realizado sobre completar el cien por ciento del módulo. Se debe poder explicar el punto alcanzado y por qué no se avanzó más. El fragmento visible está incompleto al final; no se deducen instrucciones adicionales de esa parte.
+
+Este criterio no modifica las reglas de negocio del SPEC ni convierte una implementación parcial en completa. Orienta la preparación y las prioridades:
+
+1. Antes de ampliar funcionalidad, recorrer una operación existente desde el evento VB6 hasta Flutter, API, aplicación y SQL, explicando sus entradas, decisiones, escrituras y salida.
+2. Para cada cambio, identificar la rutina y línea original, demostrar un caso normal y un caso de rechazo o borde, y distinguir código observado, adaptación técnica y supuesto.
+3. Consolidar una porción funcional y comprensible antes de añadir otra; mantener visibles las diferencias de paridad y las limitaciones de pruebas.
+4. Explicar el límite alcanzado con razones concretas: por ejemplo, código faltante de Ndatos_Change, ramas de precio aún no migradas o pruebas SQL pendientes. No usar esas razones para declarar probado lo que no se verificó.
+5. En la defensa, presentar tanto lo implementado como lo pendiente y poder explicar las líneas entregadas. La IA asistió en el desarrollo; el candidato debe comprender y verificar el resultado.
+
+Próxima prioridad de preparación: defender creación y correlativo, apertura/modos, selección inmediata de cliente, eventos de contado/crédito y consultas de precio. El nivel 2 continúa por porciones verificables, con el cálculo aislado y la consulta de precio identificados como avances parciales.
+
+Las referencias «línea original» son las indicadas en los separadores de los extractos; no son las posiciones actuales de los archivos de texto. «Formulario» corresponde a `01_vb6/Cotizacion_extracto.frm.txt`, «ADO» a `01_vb6/OperacionesADO_extracto.bas.txt` y «generales» a `01_vb6/FuncionesGenerales_extracto.bas.txt`. El listado web, las capas, HTTP y las sustituciones del escenario tienen fuente en el SPEC, no una rutina VB6 equivalente inventada.
+
+Las secciones detalladas siguientes describen el código observado; sus bloques de fuentes identifican las rutinas comunes a los puntos de cada flujo. Las matrices de este apartado consolidan la decisión y el estado actual. Una decisión de replicar una regla todavía no implementada no significa que la API ya la ejecute.
+
+### Cobertura de los cinco requisitos del entregable
+
+| Requisito | Evidencia en este informe | Límite actual |
+|---|---|---|
+| Reglas, orden, valores y escrituras | Secciones de creación, apertura, cliente, fechas y niveles 2–4; registro de escrituras de abajo. Fuentes principales: formulario `NUMdocumento_KeyPress` (10057), `TXTdatos_LostFocus` (11063), `BTNllenaprod_Click` (6642). | El mapeo completo de columnas de alta/modificación de línea sigue pendiente. |
+| Motor de alta frente a modificación | Sección «Análisis detallado: alta frente a modificación»: fórmulas, ajustes 542/543 y ejemplo 100.01. ADO `AGREGAproducto` (2831); formulario `Numabcdatos_LostFocus` (9747), `BTNabcejecutar_Click` (5583). | Los ejemplos son cálculos derivados del extracto; no resultados ejecutados en VB6. |
+| Hallazgos y decisión de paridad | Matriz de hallazgos y decisiones de abajo, además del hallazgo de días por evento. | Las diferencias actuales de implementación se distinguen de las correcciones autorizadas. |
+| Supuestos y pendientes | Registro consolidado de abajo y pendientes dentro de cada sección. | `Ndatos_Change` no está entregada; no se atribuye a esa rutina una implementación conocida. |
+| Nivel alcanzado y continuación | Matriz de alcance de abajo. | Ningún nivel se presenta como paridad completa demostrada. |
+
+### Orden de escrituras y valores: nivel abordado
+
+| Operación y fuente | Lecturas, reglas y orden de escritura | Implementación actual |
+|---|---|---|
+| Crear: formulario `NUMdocumento_KeyPress` (10057); ADO `IncrementarCorrelativoDOCUMENTO` (2238) | Validar tipo COT/SAL y número; consultar existencia, cierre y correlativo. Insertar `DOCUMENTOS` con empresa/período de sesión, número alineado a 10, fecha y vencimiento iguales, hora, bodega del tipo, estado O, cambio de empresa, usuario, marca de uso y condición del tipo o del escenario. Después incrementar correlativo solo si coincide con el número. | Inserción y actualización del correlativo separadas. El llamador ignora el resultado del incremento, como la ruta observada. Fecha/hora e identidad web difieren del origen de escritorio. |
+| Abrir: formulario `NUMdocumento_KeyPress` (10057) y `BTNllenaprod_Click` (6642); ADO `SubtotalPRODDoc` (26720) | Validar COT/SAL; recuperar cabecera; determinar modo por estado, cierre y uso. Avisar otro período en los estados correspondientes. Si se puede editar, escribir `USUARIOENUSO`; después cargar/recalcular líneas. | La marca se confirma antes del recálculo parcial. Se actualizan `VALORIMPU1` y `TOTALPRECIO` para la rama 243/247 y suma de impuesto; falta la rutina completa de descuentos y totales. |
+| Seleccionar cliente: formulario `TXTdatos_LostFocus` (11063); ADO `RecuperarCLIENTE_COT` (34647) | Normalizar código; buscar cliente; rechazar categorías I01/I02/I03; cargar derivados en controles/variables; escribir inmediatamente solo `DOCUMENTOS.NITCLIE`. Lista y tipo de precio quedan en memoria. | La selección persiste el código y devuelve derivados a Flutter; las comprobaciones de sesión añadidas siguen siendo una diferencia de la API. |
+| Cabecera: formulario `Ndatos_LostFocus` (9102), `TXTdatos_LostFocus` (11063), `FECHAdatos_LostFocus` (8682), `OPcontado_GotFocus` (12034), `OPcredito_GotFocus` (12042), `NUMtipocambio_LostFocus` (10494) | Consultar vendedor al salir del campo; validar bodega al salir; tipo de cambio negativo no permitido. Contado asigna 0 días; crédito asigna días del cliente. Los eventos importan aunque la condición final no cambie. | La web consulta en pérdida de foco y conserva la señal de selección de condición hasta guardar. El vencimiento utiliza el supuesto documentado cuando requiere la rutina faltante. |
+| Guardar datos de cabecera: formulario `Validaciones` (11594), `BTNejecutar_Click` (6348), `BTNsalir_Click` (7267) | El flujo completo comprueba CF, solicita confirmación de fecha y valida cliente/vendedor; guarda datos y totales, libera uso y procesa evento según permisos. | El endpoint de cabecera guarda `NITCLIE`, `DOC_NIT`, `DOC_NOMREF`, `BODEGASALIDA`, `CODVEN`, fechas, días, condición, cambio, porcentaje de impuesto, dirección y observaciones. No equivale aún a Guardar/Salir completo del nivel 3: faltan CF con totales correctos, otros campos, evento y liberación al guardar. |
+
+### Hallazgos y decisiones de migración
+
+| Hallazgo y fuente original | Decisión y motivo | Estado de la API |
+|---|---|---|
+| SQL construido concatenando entradas: formulario `NUMdocumento_KeyPress` (10057), `TXTdatos_LostFocus` (11063); ADO `AGREGAproducto` (2831) | **Corregir acceso SQL**, por requisito explícito del SPEC §5.2: Dapper con parámetros. Mantener las reglas observadas. | Parametrizado en lo implementado. No acredita que las operaciones pendientes estén implementadas. |
+| Inserción y correlativo separados, con resultado ignorado: formulario `NUMdocumento_KeyPress` (10057); ADO `IncrementarCorrelativoDOCUMENTO` (2238) | **Replicar por paridad.** Transacción única y comprobación de filas afectadas quedan como propuesta, siguiendo la instrucción del usuario de no introducir mejoras de lógica. | Se conserva la separación; falta prueba concurrente con SQL/VB6. |
+| Lectura y asignación separadas de `USUARIOENUSO`, y riesgo de marca abandonada: formulario `NUMdocumento_KeyPress` (10057), `BTNsalir_Click` (7267) | **Replicar el mecanismo persistente.** Adquisición condicionada y recuperación automática se dejan como propuestas. | No se garantiza exclusión en carreras. La identidad web y la comprobación adicional de propiedad al liberar son diferencias existentes, pendientes de resolver; no se presentan como cambios aprobados por paridad. |
+| Días dependen del evento, incluso al volver a la condición original: formulario `OPcontado_GotFocus` (12034), `OPcredito_GotFocus` (12042) | **Replicar.** No se considera error del VB6 ni se preservan siempre los días históricos contra el evento. | Señal `condicionSeleccionada` y pruebas del caso 45 → 30; pendiente integración completa. |
+| Impuesto 1 con distinta precisión en alta y modificación: ADO `AGREGAproducto` (2831); formulario `Numabcdatos_LostFocus` (9747), `ACTUALIZAdescuentoproductos` (11454) | **Replicar las fórmulas por operación**, sin unificar redondeos como mejora. El ejemplo 100.01 produce 5.000500 frente a 5.00 antes del recálculo posterior. | Motor completo todavía no implementado. Empates y conversiones de Format/Double pendientes de caracterización. |
+| Ajuste inesperado del descuento con permiso 542: ADO `AGREGAproducto` (2831) | **Replicar la rama observada** en vez de corregirla por intuición. Ejemplo P=10, D=0 deja P=0 y D=0 en esa rama. | Decisión para implementar el nivel 2; no afirmar que el alta ya está migrada. |
+| Abrir puede escribir impuestos y ejecutar descuento: formulario `BTNllenaprod_Click` (6642), `VerificaTotal` (11733) | **Replicar los efectos**, no convertir la apertura en una lectura pura. | Solo Impuesto 1 integrado para la rama del escenario. Descuento automático y acumulación completa pendientes. |
+| Campos de evento 20–23 por sí solos no activan grabación: formulario `ActualizarDatosEvento` (11829) | **Replicar la condición observada** al abordar nivel 3; no ampliar automáticamente el criterio. | Sin implementación del evento. |
+
+### Supuestos y pendientes consolidados
+
+| Identificador | Fuente y asunto | Supuesto o trabajo pendiente |
+|---|---|---|
+| P1 | Formulario `FECHAdatos_LostFocus` (8682), `OPcontado_GotFocus` (12034), `OPcredito_GotFocus` (12042) | `Ndatos_Change` es llamada pero no entregada. Se supone fecha + días cuando se requiere su efecto, conservando valores de cabecera si no hubo eventos relevantes. No puede confirmarse su comportamiento completo sin material adicional. |
+| P2 | ADO `OBTENER_Fecha` (12747), `OBTENER_Hora` (12727); formulario `NUMdocumento_KeyPress` (10057) | La API usa reloj del servidor; VB6 usa el cliente en el escenario. Justificar zona horaria y revisar `ISC_ORIGEN` e identidad web antes de afirmar igualdad de valores. |
+| P3 | Formulario `TXTdatos_LostFocus` (11063), `Validaciones` (11594); ADO `ExisteBODEGA` (1051), `ExisteCLIENTE` (1526) | Se retiró la validación adicional de bodega al guardar. Revisar diferencias de normalización/colación y completar el comportamiento ante cliente no encontrado/NULL. No inferir que un mensaje equivalente garantiza la misma secuencia. |
+| P4 | ADO `AGREGAproducto` (2831); formulario `BTNabcejecutar_Click` (5583), `Numabcdatos_LostFocus` (9747) | Completar mapa columna por columna, defaults del DDL, costo, puntos y ramas de precio admitidas; probar redondeos, ceros y valores negativos. |
+| P5 | Formulario `BTNllenaprod_Click` (6642), `VerificaTotal` (11733), `ACTUALIZAdescuentoproductos` (11454) | Completar cálculo puro, descuentos, totales y momentos de persistencia. Resolver la diferencia entre cálculo en repositorio SQL actual y dominio puro exigido por SPEC §5.2. |
+| P6 | Formulario `NUMdocumento_KeyPress` (10057), `Validaciones` (11594), `BTNsalir_Click` (7267) | Pruebas automatizadas de integración y concurrencia en SQL Server; comparar valores antes/después. No se dispone del proyecto VB6 ejecutable para una comparación de ejecución. |
+
+### Hasta dónde se llegó y qué sigue
+
+| Nivel | Análisis | Implementación y verificación | Próximo trabajo |
+|---|---|---|---|
+| 1: documento y cabecera | Rutas principales analizadas: formulario `NUMdocumento_KeyPress` (10057), `TXTdatos_LostFocus` (11063), eventos de cabecera citados arriba. | Cuatro operaciones presentes, con diferencias/supuestos pendientes. Estado **parcial respecto a paridad y validación integral**. No marcar completo solo por disponer de endpoints. | Resolver P1–P3 y P6 en lo verificable; dejar explícito lo que dependa de código no entregado. |
+| 2: líneas y totales | Fórmulas principales comparadas: ADO `AGREGAproducto` (2831); formulario `Numabcdatos_LostFocus` (9747), `BTNllenaprod_Click` (6642). | **Parcial:** recálculo de Impuesto 1 integrado. Alta, modificación, eliminación y totales completos pendientes. | P4–P5: motor puro por operación, persistencia y pruebas de BD. |
+| 3: guardar y ciclo de vida | Lectura de rutas principales: formulario `Validaciones` (11594), `BTNejecutar_Click` (6348), `BTNsalir_Click` (7267), evento (11784/11829). | **Sin implementación completa del nivel**; confirmación de fecha y liberación explícita son piezas parciales, no Guardar/Salir equivalentes. | Validaciones completas, evento, anular, eliminar y reabrir con decisiones/confirmaciones trazables. |
+| 4: descuento de documento | Lectura de fórmulas: formulario `BTNdescuentoejecutar_Click` (6159), `ACTUALIZAdescuentoproductos` (11454), `VerificaTotal` (11733). | **No implementado.** | Aplicación manual/automática, datos de rangos y rollback ante incumplimiento del costo. |
+
+**Evidencia disponible:** última ejecución de la suite registrada en este trabajo: 50 pruebas .NET y 13 Flutter correctas, con API compilada. Son principalmente pruebas con repositorios simulados y no demuestran paridad SQL/VB6. La prueba manual de COT 3 mostró una línea con base 100, IVA 12 e Impuesto 1 de 5, total 117; el total de cabecera seguía en cero. Esta evidencia corresponde a la rama de `BTNllenaprod_Click` (6642), no al flujo completo ni a una ejecución del VB6.
+
+**Mantenimiento del entregable:** con cada avance se actualizarán aquí la fuente (rutina y línea original), reglas y escrituras, decisión de replicar/corregir, pruebas y su alcance, pendientes resueltos/nuevos y estado por nivel. Las propuestas de mejora de negocio seguirán documentadas, sin implementarse por iniciativa propia.
 
 ## Nivel 1: creación de una proforma
 
@@ -16,6 +95,8 @@ Documento de análisis para orientar el desarrollo. La implementación y las pru
 - `OBTENER_Fecha` y `OBTENER_Hora`, operaciones ADO, líneas originales 12747 y 12727.
 
 ### Flujo observado
+
+Fuente común de los puntos 2–8: formulario `NUMdocumento_KeyPress` (línea original 10057). Fuentes específicas: punto 1, `LLENAtipodedocumentos` (8838); punto 4, ADO `ExisteCierre` (5591); punto 5, ADO `ObtenerCorrelativoDOCUMENTO` (2209); punto 6, ADO `RecuperarParametros` (221), `OBTENER_Fecha` (12747) y `OBTENER_Hora` (12727); punto 8, ADO `IncrementarCorrelativoDOCUMENTO` (2238).
 
 1. `LLENAtipodedocumentos` consulta `TIPODOCUMENTOS` de la empresa con `TIPODOC = 'COT'` y `TD_NOHABILITADO = 0`, ordenados por código. El filtro de usuario depende del permiso 150, inactivo en el escenario.
 2. Al confirmar el número, `NUMdocumento_KeyPress` rechaza un número vacío; para correlativo numérico también restringe la entrada a dígitos y rechaza el cero inicial. Busca el tipo por empresa y código, exige `TIPODOC = 'COT'` y `TIPOTRAN = 'SAL'`, y obtiene la bodega de salida y otros parámetros.
@@ -116,7 +197,7 @@ Para `CLIE-CRED` de `datos_prueba.sql`, el vendedor es 2 y los días configurado
 
 Al seleccionar un cliente, el formulario asigna al control de vendedor el `CODVEN` recuperado del cliente. En `Ndatos_LostFocus`, índice 0, consulta `VENDEDORES` por empresa y código y muestra `NOMVEN`, o `No Definido` si no lo recupera. Los controles de acceso de los permisos 390 y 392 están inactivos en el escenario; no debe inferirse que la pérdida de foco impide guardar un código inexistente: en la rutina examinada solo cambia el texto mostrado.
 
-Flutter consulta al salir del campo e informa si el vendedor existe; todavía no muestra `NOMVEN`. Al guardar, aplicación comprueba cliente y vendedor antes de bodega. La comprobación de bodega también se ejecuta al guardar, a diferencia del evento de pérdida de foco observado en VB6: es una diferencia pendiente de resolver y no debe presentarse como paridad exacta.
+Flutter consulta al salir del campo y muestra `NOMVEN` o Vendedor no definido, siguiendo `Ndatos_LostFocus` (9102) y ADO `RecuperarVENDEDOR` (2556). Al guardar se comprueban cliente y vendedor. Se retiró la consulta duplicada de bodega en ese paso; la consulta se mantiene en la pérdida de foco.
 
 Al guardar, `Validaciones` comprueba la existencia del vendedor por empresa y código, después de comprobar el cliente; `BTNejecutar_Click` y `BTNsalir_Click` guardan el código en `DOCUMENTOS.CODVEN`. La consulta de existencia no filtra `NOHABILITADOVEN`. Por separado, al comenzar el alta de producto, `TXTABCdatos_KeyPress` llama a `Vendedor_NO_HABILITADA`; esa rutina no se entrega y el escenario fija su resultado en `false`. No añadir a esta validación filtros no observados sin documentar la diferencia.
 
@@ -126,7 +207,7 @@ Al crear, `NUMdocumento_KeyPress` exige `TIPOTRAN = 'SAL'` y toma `TIPODOCUMENTO
 
 La inserción inicial y los flujos de guardar y salir escriben la bodega en `DOCUMENTOS.BODEGASALIDA`. La validación examinada ocurre al salir del control; no se ha identificado en `Validaciones` una comprobación equivalente. **PENDIENTE:** completar el rastreo de caminos y decidir cómo el contrato HTTP preservará ese momento sin introducir una validación adicional inadvertida.
 
-Flutter ahora consulta la bodega al salir del campo e informa si no existe. No reproduce el cambio de foco del control VB6; sigue vigente la validación adicional al guardar indicada arriba.
+Flutter ahora consulta la bodega al salir del campo e informa si no existe. No reproduce el cambio de foco del control VB6; se retiró la validación adicional al guardar.
 
 ### Ejemplo y pruebas propuestas
 
@@ -137,16 +218,40 @@ El escenario de datos incluye vendedores 1 y 2 y la bodega `BOD01`, que también
 **Fuentes:** `FECHAdatos_LostFocus` (línea original 8682), `OPcontado_GotFocus` (12034), `OPcredito_GotFocus` (12042), `NUMtipocambio_LostFocus` (10494), `Validaciones` (11594) y `BTNejecutar_Click` (6348), formulario.
 
 - Al cambiar la fecha del documento con condición `CRE`, VB6 asigna los días de crédito del cliente y llama a `Ndatos_Change 1`. Con contado, calcula vencimiento sumando los días del control a la fecha. Al cambiar vencimiento, calcula la diferencia en días respecto a la fecha del documento. **PENDIENTE:** `Ndatos_Change` no está en el extracto; verificar sus efectos en lugar de inventarlos.
+- **Criterio implementado, no paridad comprobada:** si no cambian cliente, condición ni fecha, se conservan los días, vencimiento e impuesto de la cabecera. Al seleccionar cliente, cambiar condición o modificar la fecha, se aplican los días observables del flujo y se supone vencimiento = fecha + días cuando se necesita el efecto de `Ndatos_Change`; este supuesto requiere el código faltante para confirmarse. En contado, al cambiar únicamente la fecha se conservan los días actuales como en `FECHAdatos_LostFocus`.
 - Al elegir contado asigna `CON`, cero días y recalcula líneas/totales mediante `BTNllenaprod_Click`. Al elegir crédito asigna `CRE`, recupera los días del cliente y también recalcula. El permiso 109 no está activo: la interfaz deshabilita la edición de días y vencimiento en esas ramas. La restricción condicional de crédito por permiso 213 tampoco está activa.
 - **Avance parcial:** al cambiar de condición, la interfaz solicita el recálculo de Impuesto 1 y muestra las líneas devueltas. El porcentaje proviene de la cabecera al abrir o del último cliente seleccionado en esa edición. La condición se persiste al guardar la cabecera. El recálculo de descuento automático y totales aún no está implementado; por ello no equivale a la rutina completa de VB6.
 - La pérdida de foco de tipo de cambio rechaza valores menores que cero, no muestra una prohibición de cero. **PENDIENTE:** comprobar divisiones y otras validaciones antes de aceptar cero en una operación completa.
 - `Validaciones` primero revisa el límite CF mayor a 2,500 cuando ambas banderas lo requieren; con dólares multiplica el total por el tipo de cambio. Luego, si fecha y período difieren, pide confirmación: el cliente de la API debe enviar esa decisión explícitamente. Después valida cliente y vendedor, en ese orden. Al guardar se escriben las fechas, días, condición y tipo de cambio. El buscador de proformas del SPEC no tiene una rutina equivalente en el extracto: filtrar por empresa y período es requisito del SPEC, no una regla probada en ese VB6.
+- **Avance:** la API solicita confirmación explícita antes de guardar una fecha diferente al período; Flutter permite cancelar o confirmar. La comprobación del límite CF sigue pendiente porque depende de totales y del flujo `Validaciones` del nivel 3: la cabecera puede tener un total desactualizado. Se retiraron la validación adicional de bodega al guardar y la condición estricta de propiedad en la actualización. La liberación explícita sigue condicionada a la identidad web, y no se considera paridad confirmada.
+
+### Hallazgo: los días de crédito dependen de los eventos de selección
+
+**Fuente:** `OPcontado_GotFocus` (línea original 12034) y `OPcredito_GotFocus` (12042), `01_vb6/Cotizacion_extracto.frm.txt`. Al abrir, `NUMdocumento_KeyPress` (10057) recupera `DOC_DIASCREDITO`; posteriormente los eventos de selección pueden sustituirlo.
+
+**Comportamiento observado en VB6:** elegir contado asigna cero días; elegir crédito asigna `Vdiascredito`, recuperado del cliente. Ambas rutinas llaman a `Ndatos_Change 1` y a `BTNllenaprod_Click`. Por tanto, la secuencia de eventos importa aunque la condición final sea igual a la condición con la que se abrió el documento.
+
+**Ejemplo ilustrativo:** una proforma abierta en crédito conserva 45 días en su cabecera y el cliente tiene 30 días en el catálogo. Si se ejecutan los eventos contado y luego crédito, el control queda con 30 días. El extracto permite determinar esa asignación; no permite confirmar todos los efectos sobre vencimiento porque `Ndatos_Change` no está entregada. El ejemplo no proviene de una ejecución del VB6.
+
+**Criterio de migración:** conservar el comportamiento de estos eventos de VB6; no sustituirlo por una supuesta mejora que preserve siempre los días históricos cuando la condición final coincida con la original. Este hallazgo no se clasifica como error del VB6.
+
+**Diferencia corregida para el guardado:** Flutter conserva la señal `condicionSeleccionada` cuando se completa una selección de contado/crédito y la envía al guardar. `CabeceraService.ActualizarAsync` utiliza esa señal además de comparar los valores finales. En el ejemplo crédito → contado → crédito, se guardan los 30 días del cliente; para contado se guardan cero días. Guardar sin seleccionar condición conserva los días originales. La señal se conserva ante errores y confirmaciones pendientes y se limpia solo tras guardar correctamente. El cliente HTTP anterior, que no envía la señal, mantiene la comparación de valores finales. Las pruebas cubren la secuencia en el Cubit y el resultado del servicio con acceso a datos simulado; falta ejecutar esta secuencia completa contra SQL Server. Esto no acredita paridad de vencimiento ni del recálculo completo: `Ndatos_Change` sigue ausente y descuentos/totales siguen pendientes.
 
 ## Nivel 2: productos y cálculos
 
 **Fuentes:** `TXTABCdatos_KeyPress` (10602), `COMBOmedida_LostFocus` (7984), `NUMabcdatos_KeyPress` (9172), `Numabcdatos_LostFocus` (9747), `BtnModificar_Click` (6953), `BTNborrar_Click` (5928), `BTNabcejecutar_Click` (5583) y `BTNllenaprod_Click` (6642), formulario; `AGREGAproducto` (2831), `BUSCA_PRODUCTO` (2640), `BUSCA_PrecioProducto` (3761), `RECUPERAR_PRECIOLISTA` (5396), `SubtotalPRODDoc` (26720) y `SubtotalDoc` (6842), operaciones ADO.
 
 ### Análisis detallado: alta frente a modificación
+
+**Avance de resolución de precio:** `PrecioProducto` reproduce las ramas ordinarias de ADO `BUSCA_PrecioProducto` (3761): precio público, escala al alcanzar cantidad positiva configurada, oferta en fechas inclusivas después de escala, especial y mayorista. Devuelve precio a cinco decimales, tipo resultante y lista; si no hay cliente recuperado usa los valores del escenario. Fuente de las medidas de venta y su restricción por bodega: formulario `TXTABCdatos_KeyPress` (10602). El endpoint `POST /api/proformas/{tipo}/{numero}/precio-linea` lee la cabecera, cliente y producto/medida con SQL parametrizado y devuelve precio y datos de medida. Es una consulta; no graba líneas ni transforma aún el precio por moneda/tipo de cambio.
+
+Las ramas de ADO `RECUPERAR_PRECIOLISTA` (5396), último precio de factura y rangos siguen pendientes: la consulta responde con un error explícito cuando requiere esas ramas, en lugar de sustituirlas silenciosamente por precio público. Esta restricción temporal es una limitación de migración, no una regla del VB6. Los permisos/ramas fuera del escenario y las particularidades de valores NULL siguen pendientes de verificación. No hay todavía formulario de alta conectado. Las diez pruebas nuevas del resolvedor cubren prioridad de oferta sobre escala, límites de fechas, tipos de cliente, fallback y ramas pendientes; la suite .NET pasó 66 pruebas y la API compiló. Esto no prueba la consulta contra SQL Server ni constituye alta/modificación/eliminación completa.
+
+**Primer avance de código del nivel 2:** `Backend/src/Proformas.Domain/ImportesLineaGt.cs` implementa un núcleo puro de importes, sin HTTP ni BD, para GT, permisos 243/247/542/543 activos y suma de Impuesto 1. Fuente: ADO `AGREGAproducto` (2831), ramas de descuentos/importes; formulario `Numabcdatos_LostFocus` (9747), rama de cambios de cantidad/precio/porcentajes. Recibe precio de venta y costo ya resueltos; devuelve cantidad de inventario, porcentajes y valores de descuento, bases, IVA, Impuesto 1, total y costo. El alta considera precio negativo, tipo de precio O y producto B en las ramas observadas. No incorpora la selección de precio ni todas las variantes del panel de modificación.
+
+Los cálculos usan `double`, como las variables Double observadas en VB6. La adaptación de `Format` mediante formato numérico de .NET es provisional: no se declara equivalencia en empates, cultura ni representaciones binarias límite. Se conserva el pendiente de caracterización de redondeos; no se cambió el esquema SQL. Las seis pruebas nuevas verifican ejemplos sin empates problemáticos, comparación alta/modificación, ajuste 542, tope 543, exento, equivalencia 12, cero y precio negativo. La suite .NET ejecutada tras este avance pasó 56 pruebas.
+
+**Alcance:** este núcleo todavía no está conectado a endpoints, repositorios ni Flutter. No agrega, modifica ni elimina filas; no recalcula ni persiste totales de cabecera. Fuente para los trabajos pendientes: formulario `TXTABCdatos_KeyPress` (10602), `COMBOmedida_LostFocus` (7984), `NUMabcdatos_KeyPress` (9172), `BTNabcejecutar_Click` (5583), `BTNborrar_Click` (5928), `BTNllenaprod_Click` (6642). El siguiente paso es resolver producto/medida/precio y completar el mapa de escritura de `AGREGAproducto` (2831) antes de conectar el alta.
 
 Este apartado describe el camino correspondiente al escenario entregado: país `GT`, permisos 243, 247, 542 y 543 activos, `VPAR_impu1SR = "S"`, cantidades y precios configurados a dos decimales. Las ramas de combos, inventario, recargo de tarjeta y cálculo especial están fuera de alcance según el SPEC; otras ramas de precios requieren su propio análisis. Las fórmulas siguientes son una lectura estática: aún no son evidencia de ejecución de VB6.
 
@@ -207,7 +312,7 @@ Con permiso 198, `VerificaTotal` consulta rangos de `DESCUENTOS` por empresa y t
 4. **Nivel 4:** descuento y rangos, con prueba de rollback cuando una sola línea falla y concurrencia durante la actualización.
 5. Flutter consume reglas del backend y muestra carga, error y modo de solo lectura. Agregar pruebas de Cubit/Bloc; documentar llamadas durante edición. Entregar Swagger, ejemplos `.http` y arranque reproducible.
 
-**Estado real:** análisis de rutas principales completado para planificar; el nivel 1 está parcialmente implementado y los niveles 2 a 4 están pendientes. No se ha ejecutado VB6 ni se han comprobado resultados de paridad. **PENDIENTE antes de cada implementación:** completar las ramas y campos pertinentes, resolver funciones no entregadas sin inventar comportamiento, ejecutar pruebas de base y documentar divergencias. Las pruebas de datos existentes aún no incluyen rangos de descuento.
+**Estado real:** nivel 1 implementado funcionalmente con diferencias y verificaciones pendientes; nivel 2 parcial por recálculo de Impuesto 1; niveles 3 y 4 sin implementación completa. El análisis de rutas principales permite planificar, pero no reemplaza el mapeo de cada rama. No se ha ejecutado VB6 ni demostrado paridad integral. La matriz inicial de alcance distingue análisis, implementación y evidencia. Las pruebas de datos existentes aún no incluyen rangos de descuento.
 
 ### Avance de implementación del nivel 1
 
@@ -223,6 +328,16 @@ La API expone apertura, consulta de cliente y actualización de cabecera. Flutte
 
 ## Inventario de pendientes y funciones fuera de alcance
 
+### Correcciones de los flujos conectados tras comparar el catálogo
+
+- **C07:** la creación utiliza cambio 1 cuando la recuperación devuelve ausencia de valor. Fuente: ADO `RecuperarParametros` (221), llamado desde F `NUMdocumento_KeyPress` (10057). La interfaz actual del repositorio no distingue ausencia de fila de columna NULL; esa diferencia sigue pendiente y los errores de SQL no se transforman en ausencia.
+- **C09:** Flutter envía `fechaHoraCliente` al crear y la API conserva esa fecha/hora local. Fuente: ADO `OBTENER_Fecha` (12747), `OBTENER_Hora` (12727), permiso 346 inactivo en el escenario. Para clientes HTTP anteriores que no envíen el valor se mantiene el reloj del servidor como compatibilidad explícita, no como paridad de escritorio.
+- **H05:** ante 404 de selección se limpian NIT/dirección y se muestra NO Definido en facturación; un fallo de conexión no limpia los campos. Fuente: F `TXTdatos_LostFocus` (11063). Sigue pendiente reproducir todos los valores transitorios de impuesto/crédito/descuento de la rama fallida y sus efectos al recalcular.
+- **H06:** la consulta de vendedor devuelve el nombre, no solo existencia. Fuente: F `Ndatos_LostFocus` (9102), ADO `RecuperarVENDEDOR` (2556).
+- **V02, parte de cabecera:** la flecha usa el guardado/confirmación de la cabecera antes de liberar y navegar. Si falla, conserva el documento abierto y no libera su marca. Fuente: F `BTNsalir_Click` (7267). No equivale todavía al flujo completo de VB6: siguen pendientes totales, evento y las demás operaciones de niveles posteriores.
+
+Se retiraron la condición estricta de propiedad de la sesión en selección/actualización/recálculo y la consulta adicional de bodega al guardar; se mantiene el modo de solo lectura por estado, cierre o uso por otra identidad. La liberación explícita conserva su condición de propietario y sigue siendo una diferencia documentada. Tampoco se consideran migrados los descuentos automáticos, el control CF con totales completos ni las operaciones de línea que aún no están conectadas. La verificación automatizada usa repositorios simulados y no sustituye ejecutar los flujos contra SQL Server.
+
 Referencia: `SPEC.md`, secciones 3.2 y 4, y `03_escenario/escenario.json`. Este inventario distingue lo que la prueba excluye de lo que sí pide y aún falta. No se ha ejecutado el VB6 para comprobar paridad.
 
 ### Nivel 1: funcionalidades requeridas pendientes de completar o verificar
@@ -231,7 +346,7 @@ Avance posterior: al abrir, si `DOC_FVENCE` es NULL, la API devuelve como vencim
 
 La apertura también devuelve los datos derivados del cliente existente, si se encuentra en el catálogo; si ya no existe, conserva el código de cabecera y permite abrir sin datos derivados. La pantalla muestra estos datos y los días y vencimiento recibidos al abrir. Pruebas unitarias comprueban ambos casos de cliente; no sustituyen una prueba de integración con SQL Server.
 
-El recálculo de Impuesto 1 de la rama GT con permisos 243 y 247 y `VPAR_impu1SR = S` está conectado a la apertura editable. Aplicación decide el umbral; SQL Server ejecuta la fórmula original sobre columnas `float`, con parámetros y `CAST` decimal como en VB6. La marca de uso se confirma antes del recálculo, que se ejecuta en una transacción separada; falta comparar los límites de error y las operaciones posteriores con VB6. La implementación aislada con `decimal` sirve para estudiar la fórmula, pero no realiza la escritura de producción. Falta integrar `VerificaTotal` y el descuento automático (permiso 198), y recalcular al cambiar la cabecera.
+El recálculo de Impuesto 1 de la rama GT con permisos 243 y 247 y `VPAR_impu1SR = S` está conectado a la apertura editable y al cambio de condición. Fuente: formulario `BTNllenaprod_Click` (6642), `OPcontado_GotFocus` (12034), `OPcredito_GotFocus` (12042); ADO `SubtotalPRODDoc` (26720). Aplicación decide el umbral; SQL Server ejecuta la fórmula sobre columnas `float`, con parámetros y `CAST` decimal como en VB6. La marca de uso se confirma antes del recálculo, que se ejecuta en una transacción separada; falta comparar los límites de error y las operaciones posteriores con VB6. La implementación aislada con `decimal` sirve para estudiar la fórmula, pero no realiza la escritura de producción. Falta integrar `VerificaTotal` (11733), descuento automático y recálculo completo de los efectos de cabecera.
 
 Se comprobó una fórmula en SQL Server, sin leer ni modificar datos: base `float` 100.01, IVA 12.0012 y tasa 5 % dan impuesto aproximado 5.0005 y total 117.0117. Esto no valida el flujo completo, umbrales ni descuentos.
 

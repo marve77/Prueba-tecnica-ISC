@@ -33,6 +33,8 @@ class CabeceraCubit extends Cubit<CabeceraState> {
   final ProformasRepository repo;
   final String tipo;
   final String numero;
+  bool _condicionSeleccionada = false;
+  bool clienteNoEncontrado = false;
   String mensaje(Object e) =>
       e is ApiException ? e.message : 'No se pudo completar la solicitud.';
 
@@ -46,31 +48,46 @@ class CabeceraCubit extends Cubit<CabeceraState> {
   }
 
   Future<Map<String, dynamic>?> buscarCliente(String codigo) async {
+    clienteNoEncontrado = false;
     emit(state.copy(busy: true));
     try {
       final cliente = await repo.seleccionarCliente(tipo, numero, codigo);
       emit(state.copy(busy: false));
       return cliente;
     } catch (e) {
+      clienteNoEncontrado = e is ApiException && e.statusCode == 404;
       emit(state.copy(busy: false, error: mensaje(e)));
       return null;
     }
   }
 
-  Future<void> guardar(Map<String, dynamic> datos) async {
+  Future<bool> guardar(Map<String, dynamic> datos) async {
     emit(state.copy(busy: true));
     try {
-      await repo.actualizar(tipo, numero, datos);
+      await repo.actualizar(tipo, numero, {
+        ...datos,
+        'condicionSeleccionada': _condicionSeleccionada,
+      });
+      _condicionSeleccionada = false;
       emit(state.copy(busy: false, notice: 'Cabecera actualizada.'));
+      return false;
     } catch (e) {
+      if (e is ApiException && e.confirmacionFecha) {
+        emit(state.copy(busy: false));
+        return true;
+      }
       emit(state.copy(busy: false, error: mensaje(e)));
+      return false;
     }
   }
 
-  Future<bool> cambiarCondicion(String condicion, bool clienteSeleccionado) async {
+  Future<bool> cambiarCondicion(
+      String condicion, bool clienteSeleccionado) async {
     emit(state.copy(busy: true));
     try {
-      final lineas = await repo.recalcularCondicion(tipo, numero, condicion, clienteSeleccionado);
+      final lineas = await repo.recalcularCondicion(
+          tipo, numero, condicion, clienteSeleccionado);
+      _condicionSeleccionada = true;
       emit(state.copy(busy: false, data: {...?state.data, 'lineas': lineas}));
       return true;
     } catch (e) {
@@ -83,8 +100,8 @@ class CabeceraCubit extends Cubit<CabeceraState> {
     final vendedor = int.tryParse(codigo);
     if (vendedor == null) return;
     try {
-      final existe = await repo.existeVendedor(vendedor);
-      emit(state.copy(notice: existe ? 'Vendedor encontrado.' : 'Vendedor no definido.'));
+      final nombre = await repo.nombreVendedor(vendedor);
+      emit(state.copy(notice: nombre ?? 'Vendedor no definido.'));
     } catch (e) {
       emit(state.copy(error: mensaje(e)));
     }
@@ -94,7 +111,8 @@ class CabeceraCubit extends Cubit<CabeceraState> {
     if (codigo.trim().isEmpty) return;
     try {
       final existe = await repo.existeBodega(codigo.trim());
-      if (!existe) emit(state.copy(error: 'Código de bodega de salida no existe.'));
+      if (!existe)
+        emit(state.copy(error: 'Código de bodega de salida no existe.'));
     } catch (e) {
       emit(state.copy(error: mensaje(e)));
     }

@@ -209,6 +209,95 @@ public class CabeceraTests
         Assert.False(db.BodegaConsultada);
     }
 
+    [Fact]
+    public async Task Guardar_cabecera_no_agrega_otra_validacion_de_bodega_ni_exige_marca_propia()
+    {
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 0, 0, "P", "", "A");
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = "" }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", new DateTime(2026, 12, 4), "CON", 1, "CF", "Cliente", "", "");
+        await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+        Assert.True(db.Guardado);
+        Assert.False(db.BodegaConsultada);
+    }
+
+    [Fact]
+    public async Task Guardar_sin_cambiar_cliente_condicion_ni_fecha_conserva_dias_vencimiento_e_impuesto()
+    {
+        var fecha = new DateTime(2026, 12, 4);
+        var vencimiento = new DateTime(2027, 1, 18);
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 30, 8, "P", "", "A");
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad, Cliente = "CLIE", Fecha = fecha, Vencimiento = vencimiento, Condicion = "CRE", DiasCredito = 45, Impuesto1 = 5 }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", fecha, "CRE", 1, "CF", "Cliente", "", "");
+        await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+        Assert.Equal(45, db.DiasGuardados);
+        Assert.Equal(vencimiento, db.VencimientoGuardado);
+        Assert.Equal(5, db.ImpuestoGuardado);
+    }
+
+    [Fact]
+    public async Task Guardar_cliente_seleccionado_usa_sus_dias_e_impuesto()
+    {
+        var fecha = new DateTime(2026, 12, 4);
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 30, 8, "P", "", "A");
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad, Cliente = "CLIE", Fecha = fecha, Condicion = "CRE", DiasCredito = 45, Impuesto1 = 5 }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", fecha, "CRE", 1, "CF", "Cliente", "", "", ClienteSeleccionado: true);
+        await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+        Assert.Equal(30, db.DiasGuardados);
+        Assert.Equal(fecha.AddDays(30), db.VencimientoGuardado);
+        Assert.Equal(8, db.ImpuestoGuardado);
+    }
+
+    [Theory]
+    [InlineData("CRE", 30)]
+    [InlineData("CON", 0)]
+    public async Task Cambiar_condicion_usa_dias_correspondientes(string condicion, int dias)
+    {
+        var fecha = new DateTime(2026, 12, 4);
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 30, 8, "P", "", "A");
+        var anterior = condicion == "CRE" ? "CON" : "CRE";
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad, Cliente = "CLIE", Fecha = fecha, Condicion = anterior, DiasCredito = 45, Impuesto1 = 5 }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", fecha, condicion, 1, "CF", "Cliente", "", "");
+        await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+        Assert.Equal(dias, db.DiasGuardados);
+        Assert.Equal(fecha.AddDays(dias), db.VencimientoGuardado);
+        Assert.Equal(5, db.ImpuestoGuardado);
+    }
+
+    [Theory]
+    [InlineData("CRE", 30)]
+    [InlineData("CON", 0)]
+    public async Task Seleccionar_condicion_y_volver_a_la_original_reasigna_dias(string condicion, int diasEsperados)
+    {
+        var fecha = new DateTime(2026, 12, 4);
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 30, 8, "P", "", "A");
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad, Cliente = "CLIE", Fecha = fecha, Condicion = condicion, DiasCredito = 45, Vencimiento = fecha.AddDays(45), Impuesto1 = 5 }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", fecha, condicion, 1, "CF", "Cliente", "", "", CondicionSeleccionada: true);
+        await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+        Assert.Equal(diasEsperados, db.DiasGuardados);
+        Assert.Equal(fecha.AddDays(diasEsperados), db.VencimientoGuardado);
+        Assert.Equal(5, db.ImpuestoGuardado);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fecha_fuera_del_periodo_requiere_decision_explicita(bool confirmar)
+    {
+        var cliente = new ClienteDatos("CLIE", "Cliente", "CF", "Cliente", "", 1, 30, 5, "P", "", "A");
+        var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad }, Cliente = cliente };
+        var solicitud = new CabeceraSolicitud("CLIE", 1, "BOD01", new DateTime(2026, 11, 4), "CON", 1, "CF", "Cliente", "", "", ConfirmarFechaFueraPeriodo: confirmar);
+        if (!confirmar)
+        {
+            await Assert.ThrowsAsync<ConfirmacionFechaException>(() => Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default));
+            Assert.False(db.Guardado);
+        }
+        else
+        {
+            await Servicio(db).ActualizarAsync(Sesion, "COT", "1", solicitud, default);
+            Assert.True(db.Guardado);
+        }
+    }
+
     [Theory]
     [InlineData("A")]
     [InlineData("I")]
@@ -252,6 +341,8 @@ public class CabeceraTests
         public bool Tomado { get; private set; }
         public bool Guardado { get; private set; }
         public int DiasGuardados { get; private set; }
+        public DateTime? VencimientoGuardado { get; private set; }
+        public double ImpuestoGuardado { get; private set; }
         public double SubtotalGravado { get; init; }
         public bool RecalculoSolicitado { get; private set; }
         public bool ImpuestoAplicado { get; private set; }
@@ -266,9 +357,10 @@ public class CabeceraTests
         public Task<ClienteDatos?> ClienteAsync(Sesion s, string c, CancellationToken ct) => Task.FromResult(Cliente);
         public Task<int> SeleccionarClienteAsync(Sesion s, string t, string n, string c, CancellationToken ct) { ClienteSeleccionado = c; return Task.FromResult(1); }
         public Task<bool> VendedorAsync(Sesion s, int v, CancellationToken ct) => Task.FromResult(VendedorExiste);
+        public Task<string?> NombreVendedorAsync(Sesion s, int v, CancellationToken ct) => Task.FromResult<string?>(VendedorExiste ? "Vendedor de prueba" : null);
         public Task<bool> BodegaAsync(Sesion s, string b, CancellationToken ct) { BodegaConsultada = true; return Task.FromResult(true); }
         public Task<int> TomarAsync(Sesion s, string t, string n, string i, CancellationToken ct) { Tomado = true; return Task.FromResult(1); }
-        public Task<int> ActualizarAsync(Sesion s, string t, string n, string i, CabeceraSolicitud d, ClienteDatos c, int dias, CancellationToken ct) { Guardado = true; DiasGuardados = dias; return Task.FromResult(1); }
+        public Task<int> ActualizarAsync(Sesion s, string t, string n, string i, CabeceraSolicitud d, ClienteDatos c, int dias, DateTime? vencimiento, double impuesto, CancellationToken ct) { Guardado = true; DiasGuardados = dias; VencimientoGuardado = vencimiento; ImpuestoGuardado = impuesto; return Task.FromResult(1); }
         public Task ConfirmarAsync(CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
