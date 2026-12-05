@@ -3,6 +3,8 @@ using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Proformas.Application;
+using Proformas.Domain;
+using System.Text.Json;
 
 namespace Proformas.Infrastructure;
 
@@ -38,25 +40,26 @@ internal sealed class CabeceraSql(SqlConnection conexion, DbTransaction tx) : IC
             """, new { sesion.Empresa, Tipo = tipo, Numero = numero }, tx, cancellationToken: ct));
     public async Task<bool> CierreAsync(Sesion sesion, CancellationToken ct) => await conexion.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.CIERRES WHERE EMP_NIT=@Empresa AND CIERRE_ANO=@Anio AND CIERRE_MES=@Mes", sesion, tx, cancellationToken: ct)) > 0;
     public async Task<IReadOnlyList<LineaConsulta>> LineasAsync(Sesion sesion, string tipo, string numero, CancellationToken ct) => (await conexion.QueryAsync<LineaConsulta>(new CommandDefinition("SELECT DOC_ITEM Item,CODPROD Producto,DESCRIPCION Descripcion,CODMEDIDA Medida,CANTIDAD Cantidad,PRECIO Precio,TOTALPRECIO Total FROM dbo.DOCPRODUCTOS WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero ORDER BY DOC_ITEM", new { sesion.Empresa, Tipo = tipo, Numero = numero }, tx, cancellationToken: ct))).AsList();
-    public async Task<double> SubtotalGravadoAsync(Sesion sesion, string tipo, string numero, CancellationToken ct) =>
-        await conexion.ExecuteScalarAsync<double?>(new CommandDefinition("""
-            SELECT SUM(CASE WHEN VALORIVA>0 THEN SUBTOTALPROD-DESCUENTOFAC ELSE 0 END)
-            FROM dbo.DOCPRODUCTOS WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
-            """, new { sesion.Empresa, Tipo = tipo, Numero = numero }, tx, cancellationToken: ct)) ?? 0;
+    public async Task<IReadOnlyList<FilaImpuestoDocumento>> LeerImpuestosAsync(Sesion sesion, string tipo, string numero, CancellationToken ct) =>
+        (await conexion.QueryAsync<FilaImpuestoDocumento>(new CommandDefinition("""
+            SELECT DOC_ITEM Item,SUBTOTALPROD SubtotalProducto,DESCUENTOFAC DescuentoFactura,
+              SUBTOTAL Subtotal,TOTALDESCUENTO DescuentoTotal,VALORIVA Iva
+            FROM dbo.DOCPRODUCTOS WITH (UPDLOCK)
+            WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero ORDER BY DOC_ITEM
+            """, new { sesion.Empresa, Tipo = tipo, Numero = numero }, tx, cancellationToken: ct))).AsList();
 
-    public async Task RecalcularImpuestoAsync(Sesion sesion, string tipo, string numero, bool aplica, double porcentaje, CancellationToken ct)
+    public async Task GuardarImpuestosAsync(Sesion sesion, string tipo, string numero, IReadOnlyList<ImpuestoDocumentoCalculado> filas, CancellationToken ct)
     {
-        // Las operaciones numéricas se ejecutan en SQL Server para conservar los tipos y ROUND del VB6.
-        var sql = aplica ? """
-            UPDATE dbo.DOCPRODUCTOS SET
-              VALORIMPU1=ROUND(ROUND(CAST(SUBTOTALPROD-DESCUENTOFAC AS DECIMAL(18,6))*@Factor,6)-(SUBTOTALPROD-DESCUENTOFAC),6),
-              TOTALPRECIO=SUBTOTALPROD-DESCUENTOFAC+VALORIVA+ROUND(ROUND(CAST(SUBTOTALPROD-DESCUENTOFAC AS DECIMAL(18,6))*@Factor,6)-(SUBTOTALPROD-DESCUENTOFAC),6)
-            WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero AND VALORIVA>0
-            """ : """
-            UPDATE dbo.DOCPRODUCTOS SET VALORIMPU1=0,TOTALPRECIO=SUBTOTAL-TOTALDESCUENTO+VALORIVA
-            WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
-            """;
-        await conexion.ExecuteAsync(new CommandDefinition(sql, new { sesion.Empresa, Tipo = tipo, Numero = numero, Factor = 1m + (decimal)porcentaje / 100m }, tx, cancellationToken: ct));
+        if (filas.Count == 0) return;
+        // Lectura con UPDLOCK dentro de la transacción existente: al mover el cálculo
+        // fuera de SQL no se permite sobrescribir esas filas con una lectura obsoleta.
+        // Se conserva un UPDATE colectivo, sin fórmulas ni objetos nuevos de BD.
+        await conexion.ExecuteAsync(new CommandDefinition("""
+            UPDATE d SET VALORIMPU1=f.Impuesto,TOTALPRECIO=f.Total
+            FROM dbo.DOCPRODUCTOS d
+            JOIN OPENJSON(@Filas) WITH (Item int '$.Item',Impuesto float '$.Impuesto',Total float '$.Total') f ON f.Item=d.DOC_ITEM
+            WHERE d.EMP_NIT=@Empresa AND d.CODDOC=@Tipo AND d.DOC_NUMERO=@Numero
+            """, new { sesion.Empresa, Tipo = tipo, Numero = numero, Filas = JsonSerializer.Serialize(filas) }, tx, cancellationToken: ct));
     }
     public Task<ClienteDatos?> ClienteAsync(Sesion sesion, string cliente, CancellationToken ct) => conexion.QuerySingleOrDefaultAsync<ClienteDatos>(new CommandDefinition("""
         SELECT NITCLIE Codigo,NOMCLIE Nombre,NITFACTURA NitFactura,NOMFAC NombreFactura,DIRCLIE Direccion,CODVEN Vendedor,DIASCREDITO DiasCredito,IMPUESTO1 Impuesto1,TIPOCLIE TipoPrecio,LISTA Lista,CODTIPOCLIE Categoria

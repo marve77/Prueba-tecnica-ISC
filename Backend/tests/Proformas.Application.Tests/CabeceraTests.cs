@@ -1,4 +1,5 @@
 using Proformas.Application;
+using Proformas.Domain;
 using Xunit;
 
 namespace Proformas.Application.Tests;
@@ -162,8 +163,7 @@ public class CabeceraTests
         var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", UsuarioEnUso = Sesion.Identidad, Cliente = "CLIE", Impuesto1 = 5 }, Cliente = cliente, SubtotalGravado = 100 };
         await Servicio(db).RecalcularCondicionAsync(Sesion, "COT", "1", new RecalculoCondicionSolicitud(condicion, clienteSeleccionado), default);
         Assert.True(db.RecalculoSolicitado);
-        Assert.True(db.ImpuestoAplicado);
-        Assert.Equal(esperado, db.PorcentajeRecalculado);
+        Assert.Equal(esperado, Assert.Single(db.ImpuestosCalculados).Impuesto);
         Assert.True(db.LineasLeidasDespuesDeRecalculo);
         Assert.False(db.Guardado);
     }
@@ -320,7 +320,7 @@ public class CabeceraTests
         var db = new Transaccion { Doc = new Cabecera { Numero = "         1", Estatus = "O", Impuesto1 = 5 }, SubtotalGravado = subtotal };
         await Servicio(db).AbrirAsync(Sesion, "COT", "1", default);
         Assert.True(db.RecalculoSolicitado);
-        Assert.Equal(aplica, db.ImpuestoAplicado);
+        Assert.Equal(aplica ? 5 : 0, Assert.Single(db.ImpuestosCalculados).Impuesto);
         Assert.True(db.LineasLeidasDespuesDeRecalculo);
     }
 
@@ -345,15 +345,16 @@ public class CabeceraTests
         public double ImpuestoGuardado { get; private set; }
         public double SubtotalGravado { get; init; }
         public bool RecalculoSolicitado { get; private set; }
-        public bool ImpuestoAplicado { get; private set; }
-        public double PorcentajeRecalculado { get; private set; }
+        public IReadOnlyList<ImpuestoDocumentoCalculado> ImpuestosCalculados { get; private set; } = [];
         public bool LineasLeidasDespuesDeRecalculo { get; private set; }
         public Task<TipoApertura?> ObtenerTipoAsync(Sesion s, string t, CancellationToken ct) => Task.FromResult(Tipo);
         public Task<Cabecera?> BuscarAsync(Sesion s, string t, string n, CancellationToken ct) { DocumentoConsultado = true; return Task.FromResult(Doc); }
         public Task<bool> CierreAsync(Sesion s, CancellationToken ct) => Task.FromResult(Cerrado);
         public Task<IReadOnlyList<LineaConsulta>> LineasAsync(Sesion s, string t, string n, CancellationToken ct) { LineasLeidasDespuesDeRecalculo = RecalculoSolicitado; return Task.FromResult<IReadOnlyList<LineaConsulta>>([]); }
-        public Task<double> SubtotalGravadoAsync(Sesion s, string t, string n, CancellationToken ct) => Task.FromResult(SubtotalGravado);
-        public Task RecalcularImpuestoAsync(Sesion s, string t, string n, bool aplica, double porcentaje, CancellationToken ct) { RecalculoSolicitado = true; ImpuestoAplicado = aplica; PorcentajeRecalculado = porcentaje; return Task.CompletedTask; }
+        public Task<IReadOnlyList<FilaImpuestoDocumento>> LeerImpuestosAsync(Sesion s, string t, string n, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<FilaImpuestoDocumento>>([new(1, SubtotalGravado, 0, SubtotalGravado, 0, 12)]);
+        public Task GuardarImpuestosAsync(Sesion s, string t, string n, IReadOnlyList<ImpuestoDocumentoCalculado> filas, CancellationToken ct)
+        { RecalculoSolicitado = true; ImpuestosCalculados = filas; return Task.CompletedTask; }
         public Task<ClienteDatos?> ClienteAsync(Sesion s, string c, CancellationToken ct) => Task.FromResult(Cliente);
         public Task<int> SeleccionarClienteAsync(Sesion s, string t, string n, string c, CancellationToken ct) { ClienteSeleccionado = c; return Task.FromResult(1); }
         public Task<bool> VendedorAsync(Sesion s, int v, CancellationToken ct) => Task.FromResult(VendedorExiste);

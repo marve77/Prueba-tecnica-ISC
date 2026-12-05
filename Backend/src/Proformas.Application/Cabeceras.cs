@@ -41,8 +41,8 @@ public interface ICabeceraTransaccion : IAsyncDisposable
     Task<Cabecera?> BuscarAsync(Sesion sesion, string tipo, string numero, CancellationToken ct);
     Task<bool> CierreAsync(Sesion sesion, CancellationToken ct);
     Task<IReadOnlyList<LineaConsulta>> LineasAsync(Sesion sesion, string tipo, string numero, CancellationToken ct);
-    Task<double> SubtotalGravadoAsync(Sesion sesion, string tipo, string numero, CancellationToken ct);
-    Task RecalcularImpuestoAsync(Sesion sesion, string tipo, string numero, bool aplica, double porcentaje, CancellationToken ct);
+    Task<IReadOnlyList<FilaImpuestoDocumento>> LeerImpuestosAsync(Sesion sesion, string tipo, string numero, CancellationToken ct);
+    Task GuardarImpuestosAsync(Sesion sesion, string tipo, string numero, IReadOnlyList<ImpuestoDocumentoCalculado> filas, CancellationToken ct);
     Task<ClienteDatos?> ClienteAsync(Sesion sesion, string cliente, CancellationToken ct);
     Task<int> SeleccionarClienteAsync(Sesion sesion, string tipo, string numero, string cliente, CancellationToken ct);
     Task<bool> VendedorAsync(Sesion sesion, int vendedor, CancellationToken ct);
@@ -92,8 +92,7 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
         await using var lectura = await repo.IniciarAsync(ct);
         if (motivo is null && permisos.PermiteAcceso(247) && permisos.PermiteAcceso(243) && parametros.VPAR_impu1SR == "S")
         {
-            var subtotal = await lectura.SubtotalGravadoAsync(sesion, tipo, num, ct);
-            await lectura.RecalcularImpuestoAsync(sesion, tipo, num, ImpuestoApertura.AplicaImpuesto(subtotal), doc.Impuesto1 ?? 0, ct);
+            await RecalcularImpuestoAsync(lectura, sesion, tipo, num, doc.Impuesto1 ?? 0, ct);
         }
         var lineas = await lectura.LineasAsync(sesion, tipo, num, ct);
         var cliente = string.IsNullOrWhiteSpace(doc.Cliente) ? null : await lectura.ClienteAsync(sesion, doc.Cliente.Trim(), ct);
@@ -163,12 +162,18 @@ public sealed class CabeceraService(ICabeceraRepository repo, IPermisos permisos
             impuesto = (await tx.ClienteAsync(sesion, doc.Cliente.Trim(), ct))?.Impuesto1 ?? 0;
         if (permisos.PermiteAcceso(247) && permisos.PermiteAcceso(243) && parametros.VPAR_impu1SR == "S")
         {
-            var subtotal = await tx.SubtotalGravadoAsync(sesion, tipo, num, ct);
-            await tx.RecalcularImpuestoAsync(sesion, tipo, num, ImpuestoApertura.AplicaImpuesto(subtotal), impuesto, ct);
+            await RecalcularImpuestoAsync(tx, sesion, tipo, num, impuesto, ct);
         }
         var lineas = await tx.LineasAsync(sesion, tipo, num, ct);
         await tx.ConfirmarAsync(ct);
         return lineas;
+    }
+
+    private static async Task RecalcularImpuestoAsync(ICabeceraTransaccion tx, Sesion sesion, string tipo, string num, double porcentaje, CancellationToken ct)
+    {
+        var filas = await tx.LeerImpuestosAsync(sesion, tipo, num, ct);
+        var calculadas = ImpuestoApertura.Recalcular(filas, porcentaje);
+        await tx.GuardarImpuestosAsync(sesion, tipo, num, calculadas, ct);
     }
 
     public async Task ActualizarAsync(Sesion sesion, string tipo, string numero, CabeceraSolicitud datos, CancellationToken ct)

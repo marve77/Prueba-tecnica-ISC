@@ -6,12 +6,12 @@ namespace Proformas.Application.Tests;
 
 public class AltaLineasTests
 {
-    private static readonly Sesion Sesion = new("EMP", "ANA", 2026, 12, "11111111-1111-4111-8111-111111111111");
+    internal static readonly Sesion Sesion = new("EMP", "ANA", 2026, 12, "11111111-1111-4111-8111-111111111111");
     private sealed class Permisos(params int[] adicionales) : IPermisos
     {
         public bool PermiteAcceso(int permiso) => permiso is 198 or 243 or 247 or 542 or 543 || adicionales.Contains(permiso);
     }
-    private static AltaLineasService Servicio(Datos db, params int[] adicionales) => new(new Repo(db), new Permisos(adicionales), new ParametrosOptions {
+    internal static AltaLineasService Servicio(Datos db, params int[] adicionales) => new(new Repo(db), new Permisos(adicionales), new ParametrosOptions {
         Par_Emp_PAIS = "GT", VPAR_impu1SR = "S", VPAR_decimalPRE = 2, VPAR_cantdecimal = 2,
         VPAR_tipoprecio = "P", VPAR_Valida_Monto_CF = true, VPAR_costo = "PROMEDIO"
     });
@@ -224,7 +224,7 @@ public class AltaLineasTests
 
     private sealed class Repo(Datos datos) : IAltaLineasRepository
     { public Task<IAltaLineasDatos> AbrirAsync(CancellationToken ct) => Task.FromResult<IAltaLineasDatos>(datos); }
-    private sealed class Datos : IAltaLineasDatos
+    internal sealed class Datos : IAltaLineasDatos
     {
         public EstadoAlta Estado = new(new Cabecera { Tipo = "COT", Numero = "         1", Estatus = "O", Cliente = "CLIE", Bodega = "BOD01", Fecha = new(2026,12,5), Condicion = "CON", TipoCambio = 7.8, Impuesto1 = 5 }, false, false, 0, 20, true, 100);
         public ProductoAlta Producto = new() { Codigo = "PROD01", Descripcion = "Producto", Tipo = "P", Medida = "UND", Iva = 12, MaximoDescuento = 20, Habilitado = true, CalculoEspecial = "001" };
@@ -238,6 +238,8 @@ public class AltaLineasTests
         public IReadOnlyList<PrecioListaAlta> ListaPrecios = [];
         public LineaDocumento? Insertada;
         public bool ExisteProducto = true, ProductoBuscado, FiltraBodega, FallaRecalculo;
+        public bool ExisteMedida = true, FallaDescripcion;
+        public LineaDocumento? Modificada;
         public Task<EstadoAlta?> DocumentoAsync(Sesion s, string t, string n, CancellationToken ct) => Task.FromResult<EstadoAlta?>(Estado);
         public Task<IReadOnlyList<LineaDocumento>> LineasAsync(Sesion s, string t, string n, CancellationToken ct) => Task.FromResult<IReadOnlyList<LineaDocumento>>(Filas.ToArray());
         public Task<ProductoAlta?> ProductoAsync(Sesion s, string p, CancellationToken ct) { ProductoBuscado = true; return Task.FromResult(ExisteProducto ? Producto : null); }
@@ -258,9 +260,20 @@ public class AltaLineasTests
         public Task DescuentosAsync(Sesion s, string t, string n, IReadOnlyList<LineaDocumento> ls, CancellationToken ct) { Escrituras.Add("descuento"); Filas = ls.ToList(); return Task.CompletedTask; }
         public Task CabeceraPrimeraLineaAsync(Sesion s, string t, string n, ContextoAltaLinea c, CancellationToken ct) { Escrituras.Add("primera"); return Task.CompletedTask; }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        // Adaptación del doble al contrato ampliado; estas pruebas siguen siendo de alta.
-        public Task<MedidaAlta?> MedidaModificacionAsync(Sesion s, string p, string m, CancellationToken ct) => throw new NotSupportedException();
-        public Task<int> ActualizarImportesAsync(Sesion s, string t, string n, LineaDocumento l, CancellationToken ct) => throw new NotSupportedException();
-        public Task<int> ActualizarDescripcionAsync(Sesion s, string t, string n, int i, string d, CancellationToken ct) => throw new NotSupportedException();
+        public Task<MedidaAlta?> MedidaModificacionAsync(Sesion s, string p, string m, CancellationToken ct) => Task.FromResult(ExisteMedida ? Medida : null);
+        public Task<int> ActualizarImportesAsync(Sesion s, string t, string n, LineaDocumento l, CancellationToken ct) {
+            var indice = Filas.FindIndex(f => f.Item == l.Item);
+            if (indice < 0) return Task.FromResult(0);
+            Escrituras.Add("modificar"); Modificada = l;
+            Filas[indice] = l with { Descripcion = Filas[indice].Descripcion };
+            return Task.FromResult(1);
+        }
+        public Task<int> ActualizarDescripcionAsync(Sesion s, string t, string n, int i, string d, CancellationToken ct) {
+            if (FallaDescripcion) throw new InvalidOperationException("Fallo de descripción simulado");
+            var indice = Filas.FindIndex(f => f.Item == i);
+            if (indice < 0) return Task.FromResult(0);
+            Escrituras.Add("descripcion"); Filas[indice] = Filas[indice] with { Descripcion = d };
+            return Task.FromResult(1);
+        }
     }
 }
