@@ -1,6 +1,6 @@
 # Proformas
 
-Migración de proformas VB6 a .NET y Flutter. Documento/cabecera y alta de líneas conectados; modificación y eliminación de líneas pendientes. El estado de paridad y las limitaciones se detallan en ANALISIS.md.
+Migración de proformas VB6 a .NET y Flutter. Documento/cabecera, alta y modificación de líneas conectados; eliminación de líneas pendiente. La modificación se verificó por compilación y análisis estático, sin ejecutar operaciones en SQL Server. El estado de paridad y las limitaciones se detallan en ANALISIS.md.
 
 Requisitos: .NET SDK 8 o superior, Flutter 3.x con Dart 3.5 o superior y SQL Server para el acceso a datos.
 
@@ -37,6 +37,8 @@ flutter run -d chrome --web-port=5173 --dart-define=API_BASE_URL=http://localhos
 
 Ajuste `API_BASE_URL` a la dirección de la API. En desarrollo el backend permite solicitudes web desde `http://localhost:5173` y `http://127.0.0.1:5173`. La empresa, usuario y período de prueba se pueden cambiar con `--dart-define=EMPRESA=...`, `USUARIO=...`, `ANIO=...` y `MES=...`; por defecto son `EMP-PRUEBA`, `EVALUADOR`, 2026 y 12.
 
-La pantalla consulta tipos y documentos, permite crear, abrir y editar la cabecera y consultar líneas. La creación libera la marca de uso al volver al listado; al abrir para editar, el botón de regreso la libera explícitamente. Cada pestaña usa un identificador de sesión propio: cerrar o recargar el navegador inesperadamente puede dejar la marca ocupada y requiere recuperación manual. La edición de líneas y sus cálculos pertenecen al nivel 2 y están pendientes; el frontend no calcula reglas de negocio.
+La pantalla consulta tipos y documentos, permite crear, abrir y editar la cabecera, agregar líneas y modificarlas. En modo editar, pulse **Modificar** en el producto: cantidad, descripción e IVA siguen los permisos del escenario; precio y descuento pueden aparecer bloqueados. **Recalcular** consulta los importes sin guardar; **Guardar cambios** actualiza la línea y devuelve los totales del documento. El frontend no calcula importes de negocio. La modificación conserva producto y medida y no introduce una transacción global; ante un resultado parcial o una respuesta perdida, cierre el modal y actualice el detalle antes de continuar.
 
-La apertura muestra las líneas guardadas, sin ejecutar todavía el recálculo de impuestos que VB6 realiza al abrir en modo editable. Por ello, los cambios de cabecera en documentos con líneas aún no garantizan paridad de importes. La inserción y el incremento del correlativo se realizan por separado, como en VB6; su mejora transaccional está documentada como propuesta en `ANALISIS.md`.
+La creación libera la marca de uso al volver al listado; al abrir para editar, el botón de regreso la libera explícitamente. Cada pestaña usa un identificador de sesión propio: cerrar o recargar el navegador inesperadamente puede dejar la marca ocupada y requiere recuperación manual.
+
+La apertura editable ya recalcula Impuesto 1 en la rama implementada; su equivalencia con toda la secuencia de `BTNllenaprod_Click` sigue pendiente. Alta y modificación comparten recálculo posterior de impuestos, descuentos automáticos y totales calculados. Estos totales no se escriben automáticamente en `DOC_TOTALVENTA`: se conserva el momento de escritura observado en VB6 y documentado en `ANALISIS.md`. La inserción y el incremento del correlativo se realizan por separado, como en VB6; su mejora transaccional está documentada como propuesta.

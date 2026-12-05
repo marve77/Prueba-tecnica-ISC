@@ -258,5 +258,9 @@ public class AltaLineasTests
         public Task DescuentosAsync(Sesion s, string t, string n, IReadOnlyList<LineaDocumento> ls, CancellationToken ct) { Escrituras.Add("descuento"); Filas = ls.ToList(); return Task.CompletedTask; }
         public Task CabeceraPrimeraLineaAsync(Sesion s, string t, string n, ContextoAltaLinea c, CancellationToken ct) { Escrituras.Add("primera"); return Task.CompletedTask; }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        // Adaptación del doble al contrato ampliado; estas pruebas siguen siendo de alta.
+        public Task<MedidaAlta?> MedidaModificacionAsync(Sesion s, string p, string m, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> ActualizarImportesAsync(Sesion s, string t, string n, LineaDocumento l, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> ActualizarDescripcionAsync(Sesion s, string t, string n, int i, string d, CancellationToken ct) => throw new NotSupportedException();
     }
 }

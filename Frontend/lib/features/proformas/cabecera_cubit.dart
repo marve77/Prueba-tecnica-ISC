@@ -75,7 +75,7 @@ class CabeceraCubit extends Cubit<CabeceraState> {
           'descuentoDocumento': resultado['descuentoDocumento']
         },
         notice:
-            '${resultado['insertada'] == true ? 'Línea agregada.' : 'Detalle actualizado.'}${avisos.isEmpty ? '' : ' $avisos'}'));
+            '${resultado['actualizada'] == true ? 'Línea modificada.' : resultado['insertada'] == true ? 'Línea agregada.' : 'Detalle actualizado.'}${avisos.isEmpty ? '' : ' $avisos'}'));
   }
 
   Future<Map<String, dynamic>?> buscarCliente(String codigo) async {

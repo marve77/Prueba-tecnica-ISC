@@ -163,3 +163,36 @@ X-Empresa: EMP-PRUEBA
 X-Usuario: EVALUADOR
 X-Anio: 2026
 X-Mes: 12
+
+### Preparar edición del ítem 1 existente (abrir primero con la misma sesión)
+POST {{baseUrl}}/api/proformas/COT/3/lineas/1/preparar-modificacion
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{}
+
+### Vista previa sin escritura: campo 2 = cantidad, campo 19 = IVA; orden de eventos VB6
+POST {{baseUrl}}/api/proformas/COT/3/lineas/1/calcular-modificacion
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"cambios":[{"campo":2,"valor":2},{"campo":19,"valor":12}]}
+
+### Guardar edición: ejecuta escrituras. Usar solo cuando se desea modificar la línea.
+PUT {{baseUrl}}/api/proformas/COT/3/lineas/1
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"cambios":[{"campo":2,"valor":2}],"descripcion":"Producto 01","confirmarBajoCosto":false}

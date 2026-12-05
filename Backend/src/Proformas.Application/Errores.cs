@@ -6,3 +6,4 @@ public sealed class DocumentoSoloLecturaException(string message) : Exception(me
 public sealed class ConfirmacionFechaException(string message) : Exception(message);
 public sealed class ConfirmacionCostoException(string message) : Exception(message);
 public sealed class AltaParcialException(string message, Exception inner) : Exception(message, inner);
+public sealed class ModificacionParcialException(string message, Exception inner) : Exception(message, inner);

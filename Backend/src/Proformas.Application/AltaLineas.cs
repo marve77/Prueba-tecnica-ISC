@@ -84,9 +84,12 @@ public interface IAltaLineasDatos : IAsyncDisposable
     Task ImpuestosAsync(Sesion sesion, string tipo, string numero, IReadOnlyList<LineaDocumento> lineas, CancellationToken ct);
     Task DescuentosAsync(Sesion sesion, string tipo, string numero, IReadOnlyList<LineaDocumento> lineas, CancellationToken ct);
     Task CabeceraPrimeraLineaAsync(Sesion sesion, string tipo, string numero, ContextoAltaLinea contexto, CancellationToken ct);
+    Task<MedidaAlta?> MedidaModificacionAsync(Sesion sesion, string producto, string medida, CancellationToken ct);
+    Task<int> ActualizarImportesAsync(Sesion sesion, string tipo, string numero, LineaDocumento linea, CancellationToken ct);
+    Task<int> ActualizarDescripcionAsync(Sesion sesion, string tipo, string numero, int item, string descripcion, CancellationToken ct);
 }
 
-public sealed class AltaLineasService(IAltaLineasRepository repo, IPermisos permisos, ParametrosOptions parametros, ResultadosFijosOptions? resultadosFijos = null)
+public sealed partial class AltaLineasService(IAltaLineasRepository repo, IPermisos permisos, ParametrosOptions parametros, ResultadosFijosOptions? resultadosFijos = null)
 {
     private readonly ResultadosFijosOptions fijos = resultadosFijos ?? new();
     private bool P(int n) => permisos.PermiteAcceso(n);
@@ -153,11 +156,11 @@ public sealed class AltaLineasService(IAltaLineasRepository repo, IPermisos perm
             new(P(5), !P(212), !P(275), !P(452)));
     }
     private async Task<PrecioAltaRespuesta> PrecioAsync(IAltaLineasDatos db, Sesion s, ProductoAlta p, MedidaAlta m,
-        ContextoAltaLinea c, double cantidad, CancellationToken ct)
+        ContextoAltaLinea c, double cantidad, CancellationToken ct, string? tipoFijado = null, string? listaFijada = null)
     {
         var cliente = await db.ClienteAsync(s, c.Cliente, ct);
-        var tipo = cliente?.TipoPrecio ?? parametros.VPAR_tipoprecio;
-        var lista = cliente?.Lista ?? parametros.VPAR_lista;
+        var tipo = tipoFijado ?? cliente?.TipoPrecio ?? parametros.VPAR_tipoprecio;
+        var lista = listaFijada ?? cliente?.Lista ?? parametros.VPAR_lista;
         if (tipo == "F") throw new ReglaNegocioException("El historial de precios está fuera del alcance del SPEC.");
         if (tipo is "L" or "LO")
         {

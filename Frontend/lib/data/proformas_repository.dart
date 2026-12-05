@@ -115,6 +115,12 @@ abstract interface class ProformasRepository {
       String tipo, String numero, Map<String, dynamic> datos);
   Future<Map<String, dynamic>> agregarLinea(
       String tipo, String numero, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> prepararModificacion(
+      String tipo, String numero, int item, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> calcularModificacion(
+      String tipo, String numero, int item, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> modificarLinea(
+      String tipo, String numero, int item, Map<String, dynamic> datos);
 }
 
 class HttpProformasRepository implements ProformasRepository {
@@ -151,7 +157,8 @@ class HttpProformasRepository implements ProformasRepository {
               'No se pudo completar la solicitud (${response.statusCode}).',
           confirmacionFecha: title == 'Confirmación de fecha',
           confirmacionCosto: title == 'Confirmación de costo',
-          lineaGuardada: title == 'Línea guardada; recálculo pendiente',
+          lineaGuardada: title == 'Línea guardada; recálculo pendiente' ||
+              title == 'Modificación parcial de línea',
           statusCode: response.statusCode);
     }
     return response;
@@ -301,4 +308,22 @@ class HttpProformasRepository implements ProformasRepository {
   Future<Map<String, dynamic>> agregarLinea(
           String tipo, String numero, Map<String, dynamic> datos) =>
       _postLinea(_lineas(tipo, numero), datos);
+
+  @override
+  Future<Map<String, dynamic>> prepararModificacion(
+          String tipo, String numero, int item, Map<String, dynamic> datos) =>
+      _postLinea('${_lineas(tipo, numero)}/$item/preparar-modificacion', datos);
+  @override
+  Future<Map<String, dynamic>> calcularModificacion(
+          String tipo, String numero, int item, Map<String, dynamic> datos) =>
+      _postLinea('${_lineas(tipo, numero)}/$item/calcular-modificacion', datos);
+  @override
+  Future<Map<String, dynamic>> modificarLinea(
+      String tipo, String numero, int item, Map<String, dynamic> datos) async {
+    final response = await _check(client.put(
+        _uri('${_lineas(tipo, numero)}/$item'),
+        headers: {...sesion.headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(datos)));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 }

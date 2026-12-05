@@ -12,6 +12,7 @@ public sealed class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHandl
             ConfirmacionFechaException => (400, "Confirmación de fecha", exception.Message),
             ConfirmacionCostoException => (400, "Confirmación de costo", exception.Message),
             AltaParcialException => (500, "Línea guardada; recálculo pendiente", exception.Message),
+            ModificacionParcialException => (500, "Modificación parcial de línea", exception.Message),
             ReglaNegocioException => (400, "Regla de negocio", exception.Message),
             RecursoNoEncontradoException => (404, "Recurso no encontrado", exception.Message),
             DocumentoSoloLecturaException => (409, "Documento de solo lectura", exception.Message),

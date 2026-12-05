@@ -47,6 +47,46 @@ public static class ImportesLineaGt
     public static ImportesLineaResultado Modificacion(ImportesLineaEntrada datos) =>
         Calcular(datos, datos.DescuentoProducto, datos.DescuentoDocumento, datos.CostoUnitario, 2);
 
+    // Numabcdatos_LostFocus (9747), índices editables 2/7/16/17/19.
+    // La aplicación ya asignó el control cambiado y resolvió precio/costo si fue cantidad.
+    // Conserva el subtotal y totalcosto anteriores cuando el evento no los recalcula.
+    public static LineaDocumento RecalcularModificacion(LineaDocumento linea, int campo, double impuesto,
+        int decimalesPrecio, bool ivaPorProducto, bool impuestoPorProducto, bool sumaImpuesto)
+    {
+        if (campo is 2 or 16 or 17)
+        {
+            var venta = NumerosVb6.Formato(linea.PrecioBase * linea.TipoCambio, decimalesPrecio);
+            linea = linea with {
+                Precio = venta,
+                CantidadInventario = Formato(linea.Cantidad * linea.Equivalencia, 2),
+                Subtotal = Formato(linea.Cantidad * venta, 2),
+                TotalCosto = Formato(linea.Cantidad * linea.Costo, 2)
+            };
+        }
+        // El índice 19 cambia el IVA, sin recalcular el descuento de producto.
+        var dp = campo == 19 ? linea.DescuentoProducto : Formato(linea.Subtotal * linea.PorcentajeDescuentoProducto / 100, 2);
+        var sp = Formato(linea.Subtotal - dp, 2);
+        var dd = Formato(sp * linea.PorcentajeDescuentoDocumento / 100, 2);
+        var dt = Formato(dp + dd, 2);
+        var baseValor = Formato(linea.Subtotal - dt, 2);
+        var iva = ivaPorProducto ? Formato(Formato(baseValor * (1 + linea.PorcentajeIva / 100), 6) - baseValor, 6) : 0;
+        var i = impuestoPorProducto && iva > 0 ? Formato(Formato(baseValor * (1 + impuesto / 100), 2) - baseValor, 2) : 0;
+        return linea with { DescuentoProducto = dp, SubtotalProducto = sp, DescuentoDocumento = dd,
+            DescuentoTotal = dt, Iva = iva, Impuesto1 = i,
+            Total = Formato(baseValor + iva + (sumaImpuesto ? i : -i), 2) };
+    }
+
+    // BTNabcejecutar_Click (5583): no reutilizar el mínimo del alta.
+    public static bool ModificacionBajoCosto(LineaDocumento linea) => linea.Cantidad != 0 &&
+        Formato(linea.Total / linea.Cantidad, 2) < linea.Costo;
+
+    public static bool ModificacionBajoMinimoLista(LineaDocumento linea, double minimo) =>
+        Formato((linea.Total - linea.Iva + linea.Impuesto1) / linea.Cantidad, 2) < Formato(minimo, 2);
+
+    // ROUND del UPDATE original: la fórmula permanece en dominio, no en Dapper.
+    public static double IdbModificacion(LineaDocumento linea) => Math.Round(
+        linea.Cantidad * linea.PrecioIdb * linea.PorcentajeIdb / 100, 2, MidpointRounding.AwayFromZero);
+
     private static ImportesLineaResultado Calcular(ImportesLineaEntrada datos, double porProducto,
         double porDocumento, double costo, int decimalesImpuesto, bool ivaPorProducto = true,
         bool impuestoPorProducto = true, bool sumaImpuesto = true)

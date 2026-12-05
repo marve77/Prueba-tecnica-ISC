@@ -1,4 +1,4 @@
-# Inicia la API usando la configuración local del contenedor de SQL Server.
+﻿# Inicia la API usando la configuración local del contenedor de SQL Server.
 $ErrorActionPreference = 'Stop'
 $archivoEntorno = Join-Path $PSScriptRoot 'db/.env'
 if (-not (Test-Path -LiteralPath $archivoEntorno)) {

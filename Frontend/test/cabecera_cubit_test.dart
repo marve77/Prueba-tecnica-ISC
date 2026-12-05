@@ -15,6 +15,18 @@ class CabeceraFake implements ProformasRepository {
         'descuentoDocumento': 0
       };
   @override
+  Future<Map<String, dynamic>> prepararModificacion(
+          String tipo, String numero, int item, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
+  Future<Map<String, dynamic>> calcularModificacion(
+          String tipo, String numero, int item, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
+  Future<Map<String, dynamic>> modificarLinea(
+          String tipo, String numero, int item, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
   Future<Map<String, dynamic>> prepararLinea(
           String tipo, String numero, Map<String, dynamic> datos) =>
       throw UnimplementedError();

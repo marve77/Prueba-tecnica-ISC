@@ -7,6 +7,8 @@ import '../../data/proformas_repository.dart';
 import 'cabecera_cubit.dart';
 import 'alta_linea_cubit.dart';
 import 'alta_linea_dialog.dart';
+import 'modificacion_linea_cubit.dart';
+import 'modificacion_linea_dialog.dart';
 
 class CabeceraPage extends StatelessWidget {
   const CabeceraPage({super.key, required this.tipo, required this.numero});
@@ -161,7 +163,10 @@ class _EditorState extends State<_Editor> {
     return cubit.state.notice == 'Cabecera actualizada.';
   }
 
-  Future<void> agregarLinea() async {
+  Future<void> agregarLinea() => abrirEditorLinea();
+  Future<void> modificarLinea(int item) => abrirEditorLinea(item: item);
+
+  Future<void> abrirEditorLinea({int? item}) async {
     final state = context.read<CabeceraCubit>().state;
     if (state.busy || seleccionEnCurso || state.data?['modo'] != 'modificar')
       return;
@@ -191,10 +196,20 @@ class _EditorState extends State<_Editor> {
     final resultado = await showDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => BlocProvider(
-          create: (_) => AltaLineaCubit(dependencies<ProformasRepository>(),
-              widget.tipo, widget.numero, contexto),
-          child: const AltaLineaDialog()),
+      builder: (_) => item == null
+          ? BlocProvider(
+              create: (_) => AltaLineaCubit(dependencies<ProformasRepository>(),
+                  widget.tipo, widget.numero, contexto),
+              child: const AltaLineaDialog())
+          : BlocProvider(
+              create: (_) => ModificacionLineaCubit(
+                  dependencies<ProformasRepository>(),
+                  widget.tipo,
+                  widget.numero,
+                  item,
+                  contexto)
+                ..preparar(),
+              child: const ModificacionLineaDialog()),
     );
     if (!mounted || resultado == null) return;
     if (resultado['actualizar'] == true) {
@@ -645,7 +660,13 @@ class _EditorState extends State<_Editor> {
                                                             .titleMedium),
                                                   ]))
                                             else
-                                              _Lineas(lineas: lineas),
+                                              _Lineas(
+                                                  lineas: lineas,
+                                                  onModificar: editable &&
+                                                          !state.busy &&
+                                                          !seleccionEnCurso
+                                                      ? modificarLinea
+                                                      : null),
                                             if (state.data?['totales'] != null)
                                               Padding(
                                                   padding:
@@ -708,8 +729,14 @@ class _EditorState extends State<_Editor> {
 }
 
 class _Lineas extends StatelessWidget {
-  const _Lineas({required this.lineas});
+  const _Lineas({required this.lineas, this.onModificar});
   final List<dynamic> lineas;
+  final ValueChanged<int>? onModificar;
+  Widget producto(dynamic linea) => _Producto(
+      item: linea,
+      onModificar: onModificar != null && linea['item'] is num
+          ? () => onModificar!((linea['item'] as num).toInt())
+          : null);
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, size) {
         final wide = size.maxWidth >= 680;
@@ -751,7 +778,7 @@ class _Lineas extends StatelessWidget {
                             Expanded(
                                 child: Padding(
                                     padding: const EdgeInsets.only(right: 20),
-                                    child: _Producto(item: lineas[i]))),
+                                    child: producto(lineas[i]))),
                             SizedBox(
                                 width: 90,
                                 child: Text('${lineas[i]['medida'] ?? '—'}')),
@@ -775,7 +802,7 @@ class _Lineas extends StatelessWidget {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                            _Producto(item: lineas[i]),
+                            producto(lineas[i]),
                             const SizedBox(height: 16),
                             Wrap(spacing: 20, runSpacing: 8, children: [
                               Text('Cantidad: ${lineas[i]['cantidad'] ?? 0}'),
@@ -800,8 +827,9 @@ class _Lineas extends StatelessWidget {
 }
 
 class _Producto extends StatelessWidget {
-  const _Producto({required this.item});
+  const _Producto({required this.item, this.onModificar});
   final dynamic item;
+  final VoidCallback? onModificar;
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -810,5 +838,10 @@ class _Producto extends StatelessWidget {
         const SizedBox(height: 4),
         Text('${item['descripcion'] ?? ''}',
             style: Theme.of(context).textTheme.bodySmall),
+        if (onModificar != null)
+          TextButton.icon(
+              onPressed: onModificar,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Modificar')),
       ]);
 }

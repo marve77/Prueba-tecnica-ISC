@@ -196,4 +196,40 @@ internal sealed class AltaLineasSql(SqlConnection conexion) : IAltaLineasDatos
               DOC_DOLARES=@Dolares,CODVEN=@Vendedor WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero
             """, new { s.Empresa, Tipo = tipo, Numero = numero, Fecha = c.Fecha.Date, c.Cliente, c.NitFactura, c.NombreFactura, c.Dolares, c.Vendedor }, cancellationToken: ct));
     public ValueTask DisposeAsync() => conexion.DisposeAsync();
+
+    // BUSCA_PrecioProducto: por producto/medida; no vuelve a exigir VENTAMEDIDA
+    // ni los filtros del selector de alta para una medida ya grabada.
+    public Task<MedidaAlta?> MedidaModificacionAsync(Sesion s, string producto, string medida, CancellationToken ct) =>
+        conexion.QuerySingleOrDefaultAsync<MedidaAlta>(new CommandDefinition("""
+            SELECT CODMEDIDA Codigo,EQUIVALE Equivalencia,COSTO Costo,PRECIO Publico,
+              ESCALA Escala,OFERTA Oferta,ESPECIAL Especial,MAYORISTA Mayorista
+            FROM dbo.PRECIOS WHERE EMP_NIT=@Empresa AND CODPROD=@Producto AND CODMEDIDA=@Medida
+            """, new { s.Empresa, Producto = producto, Medida = medida }, cancellationToken: ct));
+
+    // BTNabcejecutar_Click (original 5768-5794). Texto fijo, todos los valores
+    // parametrizados. Mantiene las omisiones de puntos/costos auxiliares del VB6.
+    public Task<int> ActualizarImportesAsync(Sesion s, string tipo, string numero, LineaDocumento l, CancellationToken ct)
+    {
+        var p = new DynamicParameters(l);
+        p.Add("Empresa", s.Empresa); p.Add("Tipo", tipo); p.Add("Numero", numero);
+        return conexion.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.DOCPRODUCTOS SET CANTIDAD=@Cantidad,VALOR_IDB=@ValorIdb,
+              CANTIDADINV=@CantidadInventario,EQUIVALE=@Equivalencia,SUBTOTAL=@Subtotal,
+              DESCUENTOPROD=@DescuentoProducto,PORDESCUPROD=@PorcentajeDescuentoProducto,
+              SUBTOTALPROD=@SubtotalProducto,DESCUENTOFAC=@DescuentoDocumento,
+              PORDESCUFAC=@PorcentajeDescuentoDocumento,TOTALDESCUENTO=@DescuentoTotal,
+              COSTO=@Costo,PRECIO=@Precio,TOTALCOSTO=@TotalCosto,PRODPRECIO=@PrecioBase,
+              TIPOCAMBIO=@TipoCambio,PORIVA=@PorcentajeIva,VALORIVA=@Iva,VALORIMPU1=@Impuesto1,
+              TIPOCLIE=@TipoPrecio,LISTA=@Lista,TOTALPRECIO=@Total
+            WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero AND DOC_ITEM=@Item
+            """, p, cancellationToken: ct));
+    }
+
+    // Segundo guardado separado, igual que rs.Update de la descripción.
+    // DESEMPAQUE solo se modifica en el cálculo especial 014, fuera del SPEC.
+    public Task<int> ActualizarDescripcionAsync(Sesion s, string tipo, string numero, int item, string descripcion, CancellationToken ct) =>
+        conexion.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.DOCPRODUCTOS SET DESCRIPCION=@Descripcion
+            WHERE EMP_NIT=@Empresa AND CODDOC=@Tipo AND DOC_NUMERO=@Numero AND DOC_ITEM=@Item
+            """, new { s.Empresa, Tipo = tipo, Numero = numero, Item = item, Descripcion = descripcion }, cancellationToken: ct));
 }
