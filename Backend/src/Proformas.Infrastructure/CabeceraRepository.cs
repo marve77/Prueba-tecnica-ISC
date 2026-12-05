@@ -30,7 +30,8 @@ internal sealed class CabeceraSql(SqlConnection conexion, DbTransaction tx) : IC
               d.USUARIOENUSO UsuarioEnUso,d.DOC_FECHA Fecha,d.DOC_FVENCE Vencimiento,d.NITCLIE Cliente,
               d.DOC_NIT NitFactura,d.DOC_NOMREF NombreFactura,d.BODEGASALIDA Bodega,d.CODVEN Vendedor,
               d.DOC_DIASCREDITO DiasCredito,d.DOC_CONTADOCREDITO Condicion,d.DOC_TIPOCAMBIO TipoCambio,
-              d.DOC_IMPUESTO1 Impuesto1,d.DOC_TOTALVENTA Total,d.DOC_DIRENTREGA DireccionEntrega,d.DOC_OBS Observaciones
+               d.DOC_IMPUESTO1 Impuesto1,d.DOC_TOTALVENTA Total,d.DOC_DIRENTREGA DireccionEntrega,d.DOC_OBS Observaciones,
+               d.DOC_DOLARES Dolares,d.DOC_PORDESCUFAC PorcentajeDescuentoDocumento
             FROM dbo.DOCUMENTOS d
             JOIN dbo.TIPODOCUMENTOS t ON t.EMP_NIT=d.EMP_NIT AND t.CODDOC=d.CODDOC AND t.TIPODOC='COT'
             WHERE d.EMP_NIT=@Empresa AND d.CODDOC=@Tipo AND d.DOC_NUMERO=@Numero

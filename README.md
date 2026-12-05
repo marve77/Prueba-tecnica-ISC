@@ -1,6 +1,6 @@
 # Proformas
 
-Configuración inicial para la prueba técnica. Las funcionalidades de proformas están pendientes.
+Migración de proformas VB6 a .NET y Flutter. Documento/cabecera y alta de líneas conectados; modificación y eliminación de líneas pendientes. El estado de paridad y las limitaciones se detallan en ANALISIS.md.
 
 Requisitos: .NET SDK 8 o superior, Flutter 3.x con Dart 3.5 o superior y SQL Server para el acceso a datos.
 
@@ -19,7 +19,7 @@ cd Backend
 
 El script lee la contraseña y el puerto de `db/.env` y configura la conexión solo para el proceso de la API. La base utilizada se llama `Proformas`. Si cambió la contraseña en `.env` después de crear el volumen de SQL Server, debe usar la contraseña vigente en el servidor. Swagger está en `http://localhost:5000/swagger` y `GET /health/database` comprueba la conexión. Los ejemplos están en `Backend/Proformas.http`. No suba el archivo `.env` al repositorio.
 
-La configuración de permisos y parámetros de la prueba vive en `Backend/src/Proformas.Api/appsettings.json`. Los futuros endpoints de `/api/proformas` requerirán los encabezados `X-Empresa`, `X-Usuario`, `X-Anio` y `X-Mes`. Estos datos son contexto de prueba y no implementan autenticación.
+La configuración de permisos y parámetros de la prueba vive en `Backend/src/Proformas.Api/appsettings.json`. Los endpoints de `/api/proformas` requieren los encabezados `X-Empresa`, `X-Usuario`, `X-Anio` y `X-Mes`. Estos datos son contexto de prueba y no implementan autenticación.
 
 Para ejecutar las pruebas de las reglas de creación desde `Backend`:
 

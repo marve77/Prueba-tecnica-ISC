@@ -5,6 +5,8 @@ import '../../core/dependencies.dart';
 import '../../core/presentation.dart';
 import '../../data/proformas_repository.dart';
 import 'cabecera_cubit.dart';
+import 'alta_linea_cubit.dart';
+import 'alta_linea_dialog.dart';
 
 class CabeceraPage extends StatelessWidget {
   const CabeceraPage({super.key, required this.tipo, required this.numero});
@@ -157,6 +159,49 @@ class _EditorState extends State<_Editor> {
       }
     }
     return cubit.state.notice == 'Cabecera actualizada.';
+  }
+
+  Future<void> agregarLinea() async {
+    final state = context.read<CabeceraCubit>().state;
+    if (state.busy || seleccionEnCurso || state.data?['modo'] != 'modificar')
+      return;
+    final vendedor = int.tryParse(campos['vendedor']!.text);
+    final cambio = double.tryParse(campos['tipoCambio']!.text);
+    final fecha = DateTime.tryParse(campos['fecha']!.text);
+    if (vendedor == null || cambio == null || fecha == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Revisa el vendedor, la fecha y el tipo de cambio.')));
+      return;
+    }
+    final contexto = <String, dynamic>{
+      'cliente': campos['cliente']!.text,
+      'bodega': campos['bodega']!.text,
+      'fecha': fecha.toIso8601String(),
+      'condicion': condicion,
+      'tipoCambio': cambio,
+      'vendedor': vendedor,
+      'nitFactura': campos['nitFactura']!.text,
+      'nombreFactura': campos['nombreFactura']!.text,
+      'dolares': state.data?['cabecera']?['dolares'] ?? false,
+      'descuentoDocumento': state.data?['descuentoDocumento'] ??
+          state.data?['cabecera']?['porcentajeDescuentoDocumento'] ??
+          0,
+      'clienteSeleccionado': clienteSeleccionado,
+    };
+    final resultado = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider(
+          create: (_) => AltaLineaCubit(dependencies<ProformasRepository>(),
+              widget.tipo, widget.numero, contexto),
+          child: const AltaLineaDialog()),
+    );
+    if (!mounted || resultado == null) return;
+    if (resultado['actualizar'] == true) {
+      await context.read<CabeceraCubit>().actualizarLineas();
+    } else {
+      context.read<CabeceraCubit>().aplicarAlta(resultado);
+    }
   }
 
   Widget campo(String key, String label, bool enabled,
@@ -568,11 +613,18 @@ class _EditorState extends State<_Editor> {
                                       const SizedBox(height: 28),
                                       SectionHeading(
                                           title: 'Líneas',
-                                          trailing: Text(
+                                          description:
                                               '${lineas.length} ${lineas.length == 1 ? 'línea' : 'líneas'}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall)),
+                                          trailing: editable
+                                              ? OutlinedButton.icon(
+                                                  onPressed: state.busy
+                                                      ? null
+                                                      : agregarLinea,
+                                                  icon: const Icon(Icons.add,
+                                                      size: 18),
+                                                  label: const Text(
+                                                      'Agregar línea'))
+                                              : null),
                                       const SizedBox(height: 14),
                                       SurfacePanel(
                                           padding: EdgeInsets.zero,
@@ -594,6 +646,31 @@ class _EditorState extends State<_Editor> {
                                                   ]))
                                             else
                                               _Lineas(lineas: lineas),
+                                            if (state.data?['totales'] != null)
+                                              Padding(
+                                                  padding:
+                                                      const EdgeInsets.fromLTRB(
+                                                          24, 20, 24, 16),
+                                                  child: Wrap(
+                                                      spacing: 24,
+                                                      runSpacing: 10,
+                                                      children: [
+                                                        for (final dato in {
+                                                          'Subtotal':
+                                                              'subtotal',
+                                                          'Descuentos':
+                                                              'descuentoTotal',
+                                                          'IVA': 'iva',
+                                                          'Impuesto 1':
+                                                              'impuesto1'
+                                                        }.entries)
+                                                          Text(
+                                                              '${dato.key}: ${amount(state.data!['totales'][dato.value])}',
+                                                              style: Theme.of(
+                                                                      context)
+                                                                  .textTheme
+                                                                  .bodySmall),
+                                                      ])),
                                             const Divider(),
                                             Padding(
                                                 padding:
@@ -603,13 +680,15 @@ class _EditorState extends State<_Editor> {
                                                 child: Row(children: [
                                                   const Expanded(
                                                       child: Text(
-                                                          'Total de cabecera',
+                                                          'Total calculado',
                                                           style: TextStyle(
                                                               fontWeight:
                                                                   FontWeight
                                                                       .w600))),
                                                   Text(
-                                                      amount(
+                                                      amount(state.data?[
+                                                                  'totales']
+                                                              ?['total'] ??
                                                           cabecera?['total']),
                                                       style:
                                                           numericStyle.copyWith(

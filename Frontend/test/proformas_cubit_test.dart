@@ -4,6 +4,25 @@ import 'package:proformas/features/proformas/proformas_cubit.dart';
 
 class FakeRepository implements ProformasRepository {
   @override
+  Future<Map<String, dynamic>> estadoLineas(String tipo, String numero) async =>
+      {
+        'lineas': [],
+        'totales': {'total': 0},
+        'descuentoDocumento': 0
+      };
+  @override
+  Future<Map<String, dynamic>> prepararLinea(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
+  Future<Map<String, dynamic>> precioAlta(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
+  Future<Map<String, dynamic>> agregarLinea(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      throw UnimplementedError();
+  @override
   Future<Map<String, dynamic>> seleccionarCliente(
           String tipo, String numero, String codigo) =>
       throw UnimplementedError();

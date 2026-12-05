@@ -13,7 +13,8 @@ public static class ImportesLineaGt
         valor.ToString("0." + new string('0', decimales), CultureInfo.InvariantCulture),
         CultureInfo.InvariantCulture);
 
-    public static ImportesLineaResultado Alta(ImportesLineaEntrada datos)
+    public static ImportesLineaResultado Alta(ImportesLineaEntrada datos, bool permiso542 = true, bool permiso543 = true,
+        bool ivaPorProducto = true, bool impuestoPorProducto = true, bool sumaImpuesto = true)
     {
         var producto = datos.DescuentoProducto;
         var documento = datos.DescuentoDocumento;
@@ -28,12 +29,16 @@ public static class ImportesLineaGt
 
         // AGREGAproducto (2831): permiso 542, seguido de los topes del 543.
         var diferencia = documento - producto;
-        if (diferencia >= 0) documento = diferencia;
-        else { producto = documento; documento = 0; }
+        if (permiso542) {
+            if (diferencia >= 0) documento = diferencia;
+            else { producto = documento; documento = 0; }
+        }
         var restante = datos.MaximoDescuento - producto;
-        if (restante < 0) { producto = datos.MaximoDescuento; restante = 0; }
-        if (restante - documento < 0) documento = restante;
-        return Calcular(datos, producto, documento, costo, 6);
+        if (permiso543) {
+            if (restante < 0) { producto = datos.MaximoDescuento; restante = 0; }
+            if (restante - documento < 0) documento = restante;
+        }
+        return Calcular(datos, producto, documento, costo, 6, ivaPorProducto, impuestoPorProducto, sumaImpuesto);
     }
 
     // Numabcdatos_LostFocus (9747): rama de cambio de cantidad/precio/% de descuento.
@@ -43,7 +48,8 @@ public static class ImportesLineaGt
         Calcular(datos, datos.DescuentoProducto, datos.DescuentoDocumento, datos.CostoUnitario, 2);
 
     private static ImportesLineaResultado Calcular(ImportesLineaEntrada datos, double porProducto,
-        double porDocumento, double costo, int decimalesImpuesto)
+        double porDocumento, double costo, int decimalesImpuesto, bool ivaPorProducto = true,
+        bool impuestoPorProducto = true, bool sumaImpuesto = true)
     {
         var cantidadInventario = Formato(datos.Cantidad * datos.Equivalencia, 2);
         var subtotal = Formato(datos.Cantidad * datos.PrecioVenta, 2);
@@ -52,11 +58,11 @@ public static class ImportesLineaGt
         var descuentoDocumento = Formato(subtotalProducto * porDocumento / 100, 2);
         var descuentoTotal = Formato(descuentoProducto + descuentoDocumento, 2);
         var baseImpuestos = Formato(subtotal - descuentoTotal, 2);
-        var iva = Formato(Formato(baseImpuestos * (1 + datos.PorcentajeIva / 100), 6) - baseImpuestos, 6);
-        var impuesto = iva > 0
+        var iva = ivaPorProducto ? Formato(Formato(baseImpuestos * (1 + datos.PorcentajeIva / 100), 6) - baseImpuestos, 6) : 0;
+        var impuesto = impuestoPorProducto && iva > 0
             ? Formato(Formato(baseImpuestos * (1 + datos.PorcentajeImpuesto1 / 100), decimalesImpuesto) - baseImpuestos, decimalesImpuesto)
             : 0;
-        var total = Formato(baseImpuestos + iva + impuesto, 2);
+        var total = Formato(baseImpuestos + iva + (sumaImpuesto ? impuesto : -impuesto), 2);
         var totalCosto = Formato(datos.Cantidad * costo, 2);
         return new(cantidadInventario, porProducto, porDocumento, subtotal, descuentoProducto,
             subtotalProducto, descuentoDocumento, descuentoTotal, baseImpuestos, iva, impuesto,

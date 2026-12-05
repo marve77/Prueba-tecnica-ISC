@@ -11,6 +11,14 @@ public sealed class PermisosOptions
     public int[] Activos { get; set; } = [];
 }
 
+// Sustituciones explícitas de escenario.json para las funciones no entregadas.
+public sealed class ResultadosFijosOptions
+{
+    public bool Vendedor_NO_HABILITADA { get; set; }
+    public bool Usuario_PRODaccesoMARCA { get; set; } = true;
+    public bool Usuario_PRODaccesoCLASEUNO { get; set; } = true;
+}
+
 public sealed class ParametrosOptions
 {
     public string Par_Emp_PAIS { get; set; } = "";

@@ -24,6 +24,8 @@ public sealed class Cabecera
     public double? Total { get; set; }
     public string? DireccionEntrega { get; set; }
     public string? Observaciones { get; set; }
+    public bool Dolares { get; set; }
+    public double PorcentajeDescuentoDocumento { get; set; }
 }
 public sealed record LineaConsulta(int Item, string? Producto, string? Descripcion, string? Medida, double? Cantidad, double? Precio, double? Total);
 public sealed record AperturaProforma(Cabecera Cabecera, string Modo, string? Motivo, IReadOnlyList<LineaConsulta> Lineas, ClienteDatos? Cliente, string? Advertencia);

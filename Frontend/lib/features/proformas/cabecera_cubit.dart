@@ -41,10 +41,41 @@ class CabeceraCubit extends Cubit<CabeceraState> {
   Future<void> abrir() async {
     emit(state.copy(loading: true));
     try {
-      emit(state.copy(loading: false, data: await repo.abrir(tipo, numero)));
+      final datos = await repo.abrir(tipo, numero);
+      emit(state.copy(loading: false, data: datos));
+      await actualizarLineas();
     } catch (e) {
       emit(state.copy(loading: false, error: mensaje(e)));
     }
+  }
+
+  Future<void> actualizarLineas() async {
+    try {
+      final datos = await repo.estadoLineas(tipo, numero);
+      emit(state.copy(data: {
+        ...?state.data,
+        'lineas': datos['lineas'],
+        'totales': datos['totales'],
+        'descuentoDocumento': datos['descuentoDocumento']
+      }));
+    } catch (e) {
+      emit(
+          state.copy(error: 'No se pudo actualizar el detalle: ${mensaje(e)}'));
+    }
+  }
+
+  void aplicarAlta(Map<String, dynamic> resultado) {
+    final avisos =
+        (resultado['advertencias'] as List<dynamic>? ?? []).join(' ');
+    emit(state.copy(
+        data: {
+          ...?state.data,
+          'lineas': resultado['lineas'],
+          'totales': resultado['totales'],
+          'descuentoDocumento': resultado['descuentoDocumento']
+        },
+        notice:
+            '${resultado['insertada'] == true ? 'Línea agregada.' : 'Detalle actualizado.'}${avisos.isEmpty ? '' : ' $avisos'}'));
   }
 
   Future<Map<String, dynamic>?> buscarCliente(String codigo) async {
@@ -88,7 +119,19 @@ class CabeceraCubit extends Cubit<CabeceraState> {
       final lineas = await repo.recalcularCondicion(
           tipo, numero, condicion, clienteSeleccionado);
       _condicionSeleccionada = true;
-      emit(state.copy(busy: false, data: {...?state.data, 'lineas': lineas}));
+      Map<String, dynamic>? resumen;
+      String? aviso;
+      try {
+        resumen = await repo.estadoLineas(tipo, numero);
+      } catch (e) {
+        aviso =
+            'La condición se seleccionó, pero no se actualizaron los totales: ${mensaje(e)}';
+      }
+      emit(state.copy(busy: false, error: aviso, data: {
+        ...?state.data,
+        'lineas': lineas,
+        if (resumen != null) 'totales': resumen['totales']
+      }));
       return true;
     } catch (e) {
       emit(state.copy(busy: false, error: mensaje(e)));

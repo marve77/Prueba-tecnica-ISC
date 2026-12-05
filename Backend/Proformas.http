@@ -123,3 +123,43 @@ X-Usuario: EVALUADOR
 X-Anio: 2026
 X-Mes: 12
 X-Sesion: 11111111-1111-4111-8111-111111111111
+
+### Preparar alta: producto, medidas, próximo ítem y permisos de captura (sin escritura)
+POST {{baseUrl}}/api/proformas/COT/3/lineas/preparar
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"producto":"PROD01"}
+
+### Resolver precio del alta (sin escritura; puede recibir contexto actual del formulario)
+POST {{baseUrl}}/api/proformas/COT/3/lineas/precio
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"producto":"PROD01","medida":"UND","cantidad":1}
+
+### Agregar: abrir primero y usar el ítem recibido en preparar, no reutilizar este 1 a ciegas
+POST {{baseUrl}}/api/proformas/COT/3/lineas
+Content-Type: application/json
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12
+X-Sesion: 11111111-1111-4111-8111-111111111111
+
+{"producto":"PROD01","medida":"UND","cantidad":1,"item":1,"descuento":0,"contexto":{"cliente":"CLIE-IMP1","bodega":"BOD01","fecha":"2026-12-05","condicion":"CON","tipoCambio":7.8,"vendedor":1,"nitFactura":"10000001","nombreFactura":"Cliente impuesto 1","dolares":false,"descuentoDocumento":0,"clienteSeleccionado":true}}
+
+### Consultar líneas y totales calculados: no toma marca ni escribe el total de cabecera
+GET {{baseUrl}}/api/proformas/COT/3/lineas
+X-Empresa: EMP-PRUEBA
+X-Usuario: EVALUADOR
+X-Anio: 2026
+X-Mes: 12

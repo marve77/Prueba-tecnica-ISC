@@ -81,9 +81,14 @@ String nuevaSesion() {
 
 class ApiException implements Exception {
   const ApiException(this.message,
-      {this.confirmacionFecha = false, this.statusCode});
+      {this.confirmacionFecha = false,
+      this.confirmacionCosto = false,
+      this.lineaGuardada = false,
+      this.statusCode});
   final String message;
   final bool confirmacionFecha;
+  final bool confirmacionCosto;
+  final bool lineaGuardada;
   final int? statusCode;
 }
 
@@ -102,6 +107,13 @@ abstract interface class ProformasRepository {
   Future<String?> nombreVendedor(int vendedor);
   Future<bool> existeBodega(String bodega);
   Future<void> actualizar(
+      String tipo, String numero, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> estadoLineas(String tipo, String numero);
+  Future<Map<String, dynamic>> prepararLinea(
+      String tipo, String numero, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> precioAlta(
+      String tipo, String numero, Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> agregarLinea(
       String tipo, String numero, Map<String, dynamic> datos);
 }
 
@@ -138,6 +150,8 @@ class HttpProformasRepository implements ProformasRepository {
           detail ??
               'No se pudo completar la solicitud (${response.statusCode}).',
           confirmacionFecha: title == 'Confirmación de fecha',
+          confirmacionCosto: title == 'Confirmación de costo',
+          lineaGuardada: title == 'Línea guardada; recálculo pendiente',
           statusCode: response.statusCode);
     }
     return response;
@@ -257,4 +271,34 @@ class HttpProformasRepository implements ProformasRepository {
         headers: {...sesion.headers, 'Content-Type': 'application/json'},
         body: jsonEncode(datos)));
   }
+
+  String _lineas(String tipo, String numero) =>
+      '/api/proformas/${Uri.encodeComponent(tipo)}/${Uri.encodeComponent(numero)}/lineas';
+  Future<Map<String, dynamic>> _postLinea(
+      String path, Map<String, dynamic> datos) async {
+    final response = await _check(client.post(_uri(path),
+        headers: {...sesion.headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(datos)));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<Map<String, dynamic>> estadoLineas(String tipo, String numero) async {
+    final response = await _check(
+        client.get(_uri(_lineas(tipo, numero)), headers: sesion.headers));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<Map<String, dynamic>> prepararLinea(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      _postLinea('${_lineas(tipo, numero)}/preparar', datos);
+  @override
+  Future<Map<String, dynamic>> precioAlta(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      _postLinea('${_lineas(tipo, numero)}/precio', datos);
+  @override
+  Future<Map<String, dynamic>> agregarLinea(
+          String tipo, String numero, Map<String, dynamic> datos) =>
+      _postLinea(_lineas(tipo, numero), datos);
 }
